@@ -56,8 +56,6 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 .site-nav a { text-decoration: none; color: var(--muted); padding: 10px 14px; border-radius: 999px; font-weight: 500; }
 @media (hover: hover) { .site-nav a:hover { color: var(--ink); background: rgba(0,0,0,.04); } }
 .site-nav a[aria-current="page"] { color: var(--ink); background: rgba(0,0,0,.06); }
-.site-nav .nav-wa { background: var(--wa); color: #fff; margin-left: 6px; }
-@media (hover: hover) { .site-nav .nav-wa:hover { background: var(--wa); color: #fff; filter: brightness(1.12); } }
 @media (min-width: 720px) { .site-nav { display: flex; } }
 
 /* Tab bar bawah (khusus HP) */
