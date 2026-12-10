@@ -1,4 +1,8 @@
 {
   // Nama harus sama dengan nama Worker di Cloudflare (tukubaju.…workers.dev)
-  "name": "tukubaju"
+  "name": "tukubaju",
+  // Domain sendiri. Domain web.id harus sudah ditambahkan sebagai Zone di akun Cloudflare yang sama.
+  "routes": [
+    { "pattern": "tukubaju.web.id", "custom_domain": true }
+  ]
 }
