@@ -144,7 +144,7 @@ const config = {
           <button type="button" class="btn btn-cart" id="cartBtn" aria-disabled="true">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>Keranjang</span>
           </button>
-          <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true" tabindex="-1">Pesan via WhatsApp</a>
+          <a class="btn btn-wa btn-buy" id="waBtn" href="#" aria-disabled="true" tabindex="-1">Checkout Sekarang</a>
         </div>
       </div>
 
@@ -178,8 +178,8 @@ const config = {
         <h2>Cara pesan</h2>
         <ol>
           <li><span>Pilih warna dan ukuran.</span></li>
-          <li><span>Tekan <b>Keranjang</b> untuk beli beberapa barang, atau <b>Pesan via WhatsApp</b> untuk langsung.</span></li>
-          <li><span>Lanjutkan ke chat WhatsApp untuk konfirmasi pesanan.</span></li>
+          <li><span>Tekan <b>Keranjang</b> untuk beli beberapa barang, atau <b>Checkout Sekarang</b> untuk langsung.</span></li>
+          <li><span>Isi alamat dan pilih metode pembayaran, lalu kirim pesanan ke WhatsApp untuk konfirmasi.</span></li>
         </ol>
       </section>
     </div>
@@ -226,15 +226,9 @@ const config = {
         if (v && v.stock > 0) {
           setPrice(v.price, v.was);
           $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
-          // Kode pesanan baru tiap pilihan varian berubah; tombol yang sama ditekan lagi tidak membuat pesanan ganda
-          if (state.codeFor !== v.id) { state.code = window.tkOrder.code(); state.codeFor = v.id; }
-          const msg = cfg.template
-            .replaceAll('{produk}', () => cfg.name).replaceAll('{ukuran}', () => v.size)
-            .replaceAll('{warna}', () => v.color).replaceAll('{harga}', () => fmt(v.price)).replaceAll('{link}', () => cfg.link)
-            + `\n\nKode pesanan: ${state.code}`;
-          wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
+          wa.href = '/keranjang#checkout';
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
-          wa.textContent = 'Pesan via WhatsApp';
+          wa.textContent = 'Checkout Sekarang';
         } else {
           const soldOut = !cfg.variants.some((x) => x.stock > 0);
           wa.textContent = soldOut ? 'Stok habis' : !state.color ? 'Pilih warna dulu' : !state.size ? 'Pilih ukuran dulu' : 'Pilih kombinasi lain';
@@ -365,11 +359,19 @@ const config = {
         else if (r.reason === 'full') note(`Keranjang penuh (maks. ${window.tkCart.MAX_LINES} jenis). Pesan dulu yang ada.`, true);
         else note(`Jumlah di keranjang sudah sebanyak stok (${r.q} pcs).`, true);
       });
+      // Checkout Sekarang: masukkan varian terpilih ke keranjang (kalau belum ada), lalu buka halaman
+      // checkout di keranjang untuk mengisi alamat dan metode pembayaran sebelum pesanan dikirim.
       $('#waBtn').addEventListener('click', (e) => {
         if (e.currentTarget.getAttribute('aria-disabled') === 'true') return e.preventDefault();
-        // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi)
         const v = state.color && state.size ? find(state.color, state.size) : null;
-        if (v && v.stock > 0 && state.code) window.tkOrder.send(state.code, [{ v: v.id, q: 1 }], 'produk');
+        if (!v || v.stock <= 0) return e.preventDefault();
+        if (!window.tkCart.items().some((i) => i.v === v.id)) {
+          const r = window.tkCart.add(v.id, 1, v.stock);
+          if (!r.ok) {
+            e.preventDefault();
+            note(`Keranjang penuh (maks. ${window.tkCart.MAX_LINES} jenis). Selesaikan dulu pesanan yang ada.`, true);
+          }
+        }
       });
       $$('.avail button').forEach((b) => b.addEventListener('click', () => {
         colorBtns.find((x) => x.dataset.color === b.dataset.c)?.click();
@@ -454,6 +456,7 @@ const config = {
   .bb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .buybar .btn { min-height: 48px; padding: 0 10px; white-space: nowrap; font-size: .92rem; }
   .buybar .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); }
+  .buybar .btn-buy { background: var(--indigo); color: var(--indigo-ink); }
   .buybar .btn-cart { background: var(--surface); color: var(--indigo); box-shadow: inset 0 0 0 1.5px var(--indigo); }
   .buybar .btn-cart[aria-disabled="true"] { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); pointer-events: auto; }
   .btn-cart svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }

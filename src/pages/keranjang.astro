@@ -118,6 +118,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       try { addrEl.value = (localStorage.getItem(ADDR_KEY) || '').slice(0, 300); } catch {}  // ingat alamat terakhir
       const addr = () => addrEl.value.trim().replace(/\n{3,}/g, '\n\n');
       let orderable = [], total = 0;
+      let toCheckout = location.hash === '#checkout';  // datang dari tombol "Checkout Sekarang"
       let orderCode = window.tkOrder.code();
 
       let info = new Map();   // id varian -> data terbaru dari server
@@ -202,6 +203,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         $('sumTotal').textContent = fmt(total);
         drawPay();
         setOrderLink();
+        // Dari "Checkout Sekarang": langsung bawa pembeli ke isian alamat dan metode pembayaran
+        if (toCheckout && orderable.length) {
+          toCheckout = false;
+          requestAnimationFrame(() => $('summary').scrollIntoView({ block: 'start' }));
+        }
       }
 
       // Tautan WhatsApp disusun ulang tiap isi keranjang atau alamat berubah
@@ -323,6 +329,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
     display: grid; gap: 10px; padding: 12px var(--gutter); margin-inline: calc(var(--gutter) * -1);
     background: rgba(255,255,255,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
   }
+  .cart .summary { scroll-margin-top: calc(var(--head-h, 56px) + 12px); }
   .cart .sum-title { display: none; font-size: 1.05rem; margin: 0; }
   .cart .sum-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: .92rem; }
   .cart .sum-row strong { font-family: var(--font-head); font-size: 1.2rem; }
