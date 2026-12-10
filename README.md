@@ -28,6 +28,9 @@ jadi tidak perlu mengubah kode untuk menggantinya.
    varian ukuran/warna/stok di `product_variants`, foto di bucket `product-images`
    lalu path-nya di `product_images`.
 
+> Sudah pernah menjalankan `schema.sql` sebelumnya? Jalankan juga
+> `supabase/migrations/2026-12-10_sizes_in_stock.sql` sekali di SQL Editor.
+
 ## 2. Upload ke GitHub
 
 Lewat terminal:

@@ -83,3 +83,6 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 
 .empty { padding: 48px 0; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+.setup-note { margin-top: 20px; padding: 14px 18px; border-radius: 12px; background: #fff4d6; border: 1px solid #ecd28a; }
+.setup-note code { font-size: .9em; background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; }

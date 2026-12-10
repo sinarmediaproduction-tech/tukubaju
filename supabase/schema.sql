@@ -128,7 +128,7 @@ select
   c.name as category_name,
   coalesce(min(coalesce(v.price, p.base_price)), p.base_price) as min_price,
   coalesce(sum(v.stock), 0)::int                               as total_stock,
-  array_remove(array_agg(distinct v.size),  null)              as sizes,
+  coalesce(array_agg(distinct v.size) filter (where v.stock > 0), '{}') as sizes,  -- hanya ukuran yang ada stok
   array_remove(array_agg(distinct v.color), null)              as colors,
   (select i.storage_path from public.product_images i
      where i.product_id = p.id
