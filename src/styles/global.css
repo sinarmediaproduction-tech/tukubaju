@@ -1,0 +1,85 @@
+:root {
+  --paper: #fafaf7;
+  --ink: #1d2433;
+  --muted: #646a7a;
+  --line: #e3e2dc;
+  --indigo: #2e3f73;
+  --indigo-ink: #ffffff;
+  --tag: #f2d27a;
+  --wa: #1f7a4d;
+  --radius-img: 14px;
+  --font-head: 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'DM Sans', 'Segoe UI', system-ui, sans-serif;
+  color-scheme: light;
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font-family: var(--font-body); font-size: 16px; line-height: 1.55;
+}
+img { max-width: 100%; display: block; }
+a { color: inherit; }
+h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-spacing: -0.01em; }
+:focus-visible { outline: 2px solid var(--indigo); outline-offset: 2px; }
+.wrap { width: min(1180px, 100% - 32px); margin-inline: auto; }
+
+/* Header & footer */
+.site-head { border-bottom: 1px solid var(--line); background: var(--paper); position: sticky; top: 0; z-index: 10; }
+.site-head .wrap { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 60px; }
+.brand { font-family: var(--font-head); font-weight: 700; font-size: 1.2rem; text-decoration: none; }
+.site-nav { display: flex; gap: 20px; }
+.site-nav a { text-decoration: none; color: var(--muted); }
+.site-nav a:hover, .site-nav a[aria-current="page"] { color: var(--ink); }
+.site-foot { border-top: 1px solid var(--line); margin-top: 72px; padding: 28px 0 40px; color: var(--muted); font-size: .92rem; }
+.site-foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px; }
+
+/* Grid produk */
+.grid { display: grid; gap: 28px 18px; grid-template-columns: repeat(2, 1fr); }
+@media (min-width: 720px) { .grid { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1040px) { .grid { grid-template-columns: repeat(4, 1fr); } }
+
+.card { text-decoration: none; display: flex; flex-direction: column; gap: 10px; }
+.card-img { aspect-ratio: 3 / 4; border-radius: var(--radius-img); overflow: hidden; background: #ecebe5; }
+.card-img img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
+.card:hover .card-img img { transform: scale(1.03); }
+.card-name { font-weight: 500; font-size: .98rem; }
+.card-meta { color: var(--muted); font-size: .85rem; }
+.card-out { opacity: .55; }
+
+/* Label harga berbentuk hang tag */
+.tag {
+  align-self: flex-start; position: relative;
+  background: var(--tag); color: var(--ink);
+  font-family: var(--font-head); font-weight: 700; font-size: .95rem;
+  padding: 3px 12px 3px 22px;
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 10px 100%, 0 50%);
+}
+.tag::before {
+  content: ''; position: absolute; left: 9px; top: 50%;
+  width: 6px; height: 6px; margin-top: -3px; border-radius: 50%;
+  background: var(--paper);
+}
+.tag-lg { font-size: 1.35rem; padding: 6px 18px 6px 30px; clip-path: polygon(14px 0, 100% 0, 100% 100%, 14px 100%, 0 50%); }
+.tag-lg::before { left: 12px; width: 9px; height: 9px; margin-top: -4.5px; }
+
+/* Tombol & chip */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 0 22px; border-radius: 999px; border: 0;
+  font: 600 1rem var(--font-body); text-decoration: none; cursor: pointer;
+  background: var(--indigo); color: var(--indigo-ink);
+}
+.btn-wa { background: var(--wa); }
+.btn[aria-disabled="true"] { opacity: .45; pointer-events: none; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip {
+  border: 1px solid var(--line); background: #fff; border-radius: 999px;
+  padding: 6px 14px; font: 500 .9rem var(--font-body); color: var(--ink);
+  text-decoration: none; cursor: pointer;
+}
+.chip[aria-current="true"], .chip[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+.chip:disabled { opacity: .35; text-decoration: line-through; cursor: not-allowed; }
+
+.empty { padding: 48px 0; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

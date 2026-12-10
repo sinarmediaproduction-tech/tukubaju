@@ -1,0 +1,19 @@
+{
+  "name": "katalog-baju",
+  "type": "module",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview"
+  },
+  "dependencies": {
+    "@astrojs/cloudflare": "14.4.9",
+    "@supabase/supabase-js": "2.118.0",
+    "astro": "7.4.13"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.21"
+  }
+}

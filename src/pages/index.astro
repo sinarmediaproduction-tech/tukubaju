@@ -1,0 +1,41 @@
+---
+import Base from '../layouts/Base.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { supabase } from '../lib/supabase';
+
+const [{ data: cats }, { data: featured }] = await Promise.all([
+  supabase.from('categories').select('name, slug').order('sort_order'),
+  supabase.from('catalog_products').select('*')
+    .order('is_featured', { ascending: false })
+    .order('created_at', { ascending: false })
+    .limit(8),
+]);
+---
+<Base>
+  <section class="hero wrap">
+    <h1>Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.</h1>
+    <p>Semua koleksi ada di sini lengkap dengan stok tiap ukuran dan warna.</p>
+    <a class="btn" href="/katalog">Lihat semua koleksi</a>
+  </section>
+
+  {cats && cats.length > 0 && (
+    <nav class="wrap chips cats" aria-label="Kategori">
+      {cats.map((c) => <a class="chip" href={`/katalog?kategori=${c.slug}`}>{c.name}</a>)}
+    </nav>
+  )}
+
+  <section class="wrap">
+    <h2 class="sec-title">Koleksi pilihan</h2>
+    {featured && featured.length > 0
+      ? <div class="grid">{featured.map((p) => <ProductCard p={p} />)}</div>
+      : <p class="empty">Belum ada produk yang tayang. Tambahkan produk dan centang “tayang” di panel admin.</p>}
+  </section>
+</Base>
+
+<style>
+  .hero { padding: 56px 0 28px; display: grid; gap: 16px; justify-items: start; }
+  .hero h1 { font-size: clamp(2rem, 6vw, 3.6rem); max-width: 16ch; }
+  .hero p { margin: 0; color: var(--muted); max-width: 46ch; font-size: 1.05rem; }
+  .cats { padding-bottom: 36px; }
+  .sec-title { font-size: 1.4rem; margin-bottom: 18px; }
+</style>

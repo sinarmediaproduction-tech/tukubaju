@@ -1,0 +1,59 @@
+---
+import '../styles/global.css';
+import { getSettings, supabaseConfigured } from '../lib/supabase';
+
+interface Props { title?: string; description?: string; image?: string | null; }
+const { title, description, image } = Astro.props;
+const s = await getSettings();
+const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
+const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
+const path = Astro.url.pathname;
+// Halaman boleh di-cache sebentar di Cloudflare supaya hemat kuota Supabase
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{pageTitle}</title>
+    <meta name="description" content={desc} />
+    <meta property="og:title" content={pageTitle} />
+    <meta property="og:description" content={desc} />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content={Astro.url.href} />
+    {image && <meta property="og:image" content={image} />}
+    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  </head>
+  <body>
+    <header class="site-head">
+      <div class="wrap">
+        <a class="brand" href="/">{s.store_name}</a>
+        <nav class="site-nav" aria-label="Navigasi utama">
+          <a href="/" aria-current={path === '/' ? 'page' : undefined}>Beranda</a>
+          <a href="/katalog" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>Katalog</a>
+        </nav>
+      </div>
+    </header>
+    {!supabaseConfigured && (
+      <div class="wrap setup-note" role="alert">
+        Koneksi database belum diatur. Isi <code>PUBLIC_SUPABASE_URL</code> dan
+        <code>PUBLIC_SUPABASE_ANON_KEY</code> di Cloudflare (Settings &gt; Variables and Secrets), lalu deploy ulang.
+      </div>
+    )}
+    <main><slot /></main>
+    <footer class="site-foot">
+      <div class="wrap">
+        <span>© {new Date().getFullYear()} {s.store_name}</span>
+        <span>
+          <a href={`https://wa.me/${s.whatsapp_number}`} target="_blank" rel="noopener">WhatsApp</a>
+          {s.instagram_url && <> &nbsp;&nbsp;<a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a></>}
+        </span>
+      </div>
+    </footer>
+  </body>
+</html>

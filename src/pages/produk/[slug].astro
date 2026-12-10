@@ -1,0 +1,175 @@
+---
+import Base from '../../layouts/Base.astro';
+import { supabase, imageUrl, getSettings } from '../../lib/supabase';
+import { rupiah } from '../../lib/format';
+
+const { slug } = Astro.params;
+const { data: p } = await supabase
+  .from('products')
+  .select('id, name, slug, description, base_price, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)')
+  .eq('slug', slug!)
+  .eq('is_published', true)
+  .maybeSingle();
+
+if (!p) return new Response('Produk tidak ditemukan', { status: 404 });
+
+const s = await getSettings();
+const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
+const variants = (p.product_variants ?? [])
+  .filter((v) => v.is_active)
+  .map((v) => ({ size: v.size, color: v.color, hex: v.color_hex, stock: v.stock, price: v.price ?? p.base_price }));
+const images = (p.product_images ?? [])
+  .sort((a, b) => a.sort_order - b.sort_order)
+  .map((i) => ({ url: imageUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
+const sizes = [...new Set(variants.map((v) => v.size))]
+  .sort((a, b) => (SIZE_ORDER.indexOf(a) + 99) % 99 - (SIZE_ORDER.indexOf(b) + 99) % 99);
+const colors = [...new Map(variants.map((v) => [v.color, v.hex])).entries()];
+const prices = variants.map((v) => v.price);
+const minPrice = prices.length ? Math.min(...prices) : p.base_price;
+const cat = Array.isArray(p.categories) ? p.categories[0] : p.categories;
+
+const config = {
+  variants, images,
+  wa: s.whatsapp_number,
+  template: s.wa_message_template,
+  name: p.name,
+  link: Astro.url.href,
+};
+---
+<Base title={p.name} description={p.description?.slice(0, 150) ?? undefined} image={images[0]?.url}>
+  <div class="wrap detail">
+    <div class="gallery">
+      <div class="main-img">
+        {images[0] ? <img id="mainImg" src={images[0].url} alt={images[0].alt} width="900" height="1200" /> : <div class="ph"></div>}
+      </div>
+      {images.length > 1 && (
+        <div class="thumbs">
+          {images.map((im, i) => (
+            <button type="button" class="thumb" data-i={i} aria-label={`Foto ${i + 1}`} aria-pressed={i === 0 ? 'true' : 'false'}>
+              <img src={im.url} alt="" loading="lazy" width="120" height="160" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+
+    <div class="info">
+      {cat && <a class="crumb" href={`/katalog?kategori=${cat.slug}`}>{cat.name}</a>}
+      <h1>{p.name}</h1>
+      <span class="tag tag-lg" id="price">{rupiah(minPrice)}</span>
+
+      {colors.length > 0 && (
+        <fieldset>
+          <legend>Warna <span id="colorName"></span></legend>
+          <div class="chips">
+            {colors.map(([name, hex]) => (
+              <button type="button" class="chip swatch" data-color={name} aria-pressed="false">
+                {hex && <i style={`background:${hex}`}></i>}{name}
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      )}
+
+      {sizes.length > 0 && (
+        <fieldset>
+          <legend>Ukuran</legend>
+          <div class="chips">
+            {sizes.map((sz) => <button type="button" class="chip" data-size={sz} aria-pressed="false">{sz}</button>)}
+          </div>
+        </fieldset>
+      )}
+
+      <p class="stock" id="stock" aria-live="polite">Pilih warna dan ukuran.</p>
+      <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">Pesan lewat WhatsApp</a>
+
+      {p.description && <div class="desc">{p.description.split('\n').map((l) => <p>{l}</p>)}</div>}
+    </div>
+  </div>
+
+  <script is:inline type="application/json" id="cfg" set:html={JSON.stringify(config).replace(/</g, '\\u003c')}></script>
+  <script is:inline>
+    (() => {
+      const cfg = JSON.parse(document.getElementById('cfg').textContent);
+      const fmt = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n);
+      const $ = (s) => document.querySelector(s);
+      const $$ = (s) => [...document.querySelectorAll(s)];
+      const state = { color: null, size: null };
+
+      // Kalau hanya ada satu pilihan, langsung terpilih
+      const colorBtns = $$('[data-color]'), sizeBtns = $$('[data-size]');
+      if (colorBtns.length === 1) state.color = colorBtns[0].dataset.color;
+      if (sizeBtns.length === 1) state.size = sizeBtns[0].dataset.size;
+
+      function find(c, s) { return cfg.variants.find((v) => v.color === c && v.size === s); }
+
+      function render() {
+        colorBtns.forEach((b) => b.setAttribute('aria-pressed', b.dataset.color === state.color));
+        sizeBtns.forEach((b) => {
+          b.setAttribute('aria-pressed', b.dataset.size === state.size);
+          const v = state.color ? find(state.color, b.dataset.size) : cfg.variants.find((x) => x.size === b.dataset.size && x.stock > 0);
+          b.disabled = !v || v.stock <= 0;
+        });
+        if ($('#colorName')) $('#colorName').textContent = state.color ? ': ' + state.color : '';
+
+        const v = state.color && state.size ? find(state.color, state.size) : null;
+        const wa = $('#waBtn');
+        if (v && v.stock > 0) {
+          $('#price').textContent = fmt(v.price);
+          $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
+          const msg = cfg.template
+            .replace('{produk}', cfg.name).replace('{ukuran}', v.size)
+            .replace('{warna}', v.color).replace('{link}', cfg.link);
+          wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
+          wa.setAttribute('aria-disabled', 'false');
+        } else {
+          $('#stock').textContent = v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
+          wa.href = '#'; wa.setAttribute('aria-disabled', 'true');
+        }
+      }
+
+      function showImage(i) {
+        const im = cfg.images[i]; if (!im) return;
+        $('#mainImg').src = im.url; $('#mainImg').alt = im.alt;
+        $$('.thumb').forEach((t) => t.setAttribute('aria-pressed', +t.dataset.i === i));
+      }
+
+      colorBtns.forEach((b) => b.addEventListener('click', () => {
+        state.color = b.dataset.color;
+        if (state.size && !(find(state.color, state.size)?.stock > 0)) state.size = null;
+        const idx = cfg.images.findIndex((im) => im.color === state.color);
+        if (idx >= 0) showImage(idx);
+        render();
+      }));
+      sizeBtns.forEach((b) => b.addEventListener('click', () => { state.size = b.dataset.size; render(); }));
+      $$('.thumb').forEach((t) => t.addEventListener('click', () => showImage(+t.dataset.i)));
+      render();
+    })();
+  </script>
+</Base>
+
+<style>
+  .detail { display: grid; gap: 32px; padding-top: 28px; }
+  @media (min-width: 860px) { .detail { grid-template-columns: 1.1fr 1fr; gap: 56px; padding-top: 44px; } }
+  .main-img { aspect-ratio: 3 / 4; border-radius: var(--radius-img); overflow: hidden; background: #ecebe5; }
+  .main-img img { width: 100%; height: 100%; object-fit: cover; }
+  .thumbs { display: flex; gap: 10px; margin-top: 12px; overflow-x: auto; }
+  .thumb { flex: 0 0 72px; aspect-ratio: 3 / 4; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; cursor: pointer; background: none; }
+  .thumb[aria-pressed="true"] { border-color: var(--ink); }
+  .thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .info { display: grid; gap: 18px; align-content: start; }
+  @media (min-width: 860px) { .info { position: sticky; top: 84px; } }
+  .crumb { color: var(--muted); text-decoration: none; font-size: .92rem; }
+  .info h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 10px; }
+  .swatch { display: inline-flex; align-items: center; gap: 8px; }
+  .swatch i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .stock { margin: 0; color: var(--muted); min-height: 1.5em; }
+  .btn-wa { width: 100%; }
+  @media (max-width: 859px) {
+    .btn-wa { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 6px 20px rgba(31,122,77,.35); }
+  }
+  .desc { border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink); max-width: 62ch; }
+  .desc p { margin: 0 0 .7em; }
+</style>

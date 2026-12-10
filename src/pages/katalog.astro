@@ -1,0 +1,86 @@
+---
+import Base from '../layouts/Base.astro';
+import ProductCard from '../components/ProductCard.astro';
+import { supabase } from '../lib/supabase';
+
+const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
+const params = Astro.url.searchParams;
+const kategori = params.get('kategori') ?? '';
+const ukuran = params.get('ukuran') ?? '';
+const q = (params.get('q') ?? '').trim().slice(0, 60);
+const urut = params.get('urut') ?? 'baru';
+
+let query = supabase.from('catalog_products').select('*');
+if (kategori) query = query.eq('category_slug', kategori);
+if (ukuran) query = query.contains('sizes', [ukuran]);
+if (q) query = query.ilike('name', `%${q.replace(/[%_,()]/g, ' ')}%`);
+query = urut === 'murah' ? query.order('min_price', { ascending: true })
+      : urut === 'mahal' ? query.order('min_price', { ascending: false })
+      : query.order('created_at', { ascending: false });
+
+const [{ data: products }, { data: cats }] = await Promise.all([
+  query.limit(120),
+  supabase.from('categories').select('name, slug').order('sort_order'),
+]);
+
+// Bangun URL filter dengan mempertahankan parameter lain
+const link = (key: string, val: string) => {
+  const u = new URLSearchParams(params);
+  if (val && u.get(key) !== val) u.set(key, val); else u.delete(key);
+  const s = u.toString();
+  return '/katalog' + (s ? `?${s}` : '');
+};
+const activeCat = cats?.find((c) => c.slug === kategori);
+---
+<Base title={activeCat ? activeCat.name : 'Katalog'}>
+  <div class="wrap head">
+    <h1>{activeCat ? activeCat.name : 'Semua koleksi'}</h1>
+    <form method="get" action="/katalog" class="search" role="search">
+      {kategori && <input type="hidden" name="kategori" value={kategori} />}
+      {ukuran && <input type="hidden" name="ukuran" value={ukuran} />}
+      <input type="search" name="q" value={q} placeholder="Cari nama baju" aria-label="Cari nama baju" />
+      <select name="urut" aria-label="Urutkan" onchange="this.form.submit()">
+        <option value="baru" selected={urut === 'baru'}>Terbaru</option>
+        <option value="murah" selected={urut === 'murah'}>Harga terendah</option>
+        <option value="mahal" selected={urut === 'mahal'}>Harga tertinggi</option>
+      </select>
+    </form>
+  </div>
+
+  <div class="wrap filters">
+    {cats && cats.length > 0 && (
+      <div class="chips" aria-label="Kategori">
+        <a class="chip" href={link('kategori', '')} aria-current={!kategori ? 'true' : undefined}>Semua</a>
+        {cats.map((c) => (
+          <a class="chip" href={link('kategori', c.slug)} aria-current={kategori === c.slug ? 'true' : undefined}>{c.name}</a>
+        ))}
+      </div>
+    )}
+    <div class="chips" aria-label="Ukuran">
+      {SIZES.map((s) => (
+        <a class="chip" href={link('ukuran', s)} aria-current={ukuran === s ? 'true' : undefined}>{s}</a>
+      ))}
+    </div>
+  </div>
+
+  <section class="wrap">
+    {products && products.length > 0
+      ? <><p class="count">{products.length} produk</p><div class="grid">{products.map((p) => <ProductCard p={p} />)}</div></>
+      : <p class="empty">Tidak ada baju yang cocok dengan filter ini. <a href="/katalog">Hapus semua filter</a></p>}
+  </section>
+</Base>
+
+<style>
+  .head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; padding: 40px 0 20px; }
+  .head h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
+  .search { display: flex; gap: 8px; flex: 1 1 320px; max-width: 460px; }
+  .search input, .search select {
+    min-height: 44px; border: 1px solid var(--line); border-radius: 999px;
+    padding: 0 16px; font: inherit; background: #fff; color: var(--ink);
+  }
+  .search input { flex: 1; min-width: 0; }
+  .filters { display: grid; gap: 10px; padding-bottom: 28px; }
+  .filters .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
+  .filters .chip { white-space: nowrap; }
+  .count { color: var(--muted); font-size: .9rem; margin: 0 0 14px; }
+</style>
