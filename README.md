@@ -23,10 +23,12 @@ jadi tidak perlu mengubah kode untuk menggantinya.
    set store_name = 'Nama Toko Anda', whatsapp_number = '6281234567890'
    where id = 1;
    ```
-3. Tambahkan produk (sementara lewat Table Editor, sampai panel admin jadi):
-   kategori di `categories`, produk di `products` (centang `is_published`),
-   varian ukuran/warna/stok di `product_variants`, foto di bucket `product-images`
-   lalu path-nya di `product_images`.
+3. Jalankan `supabase/admin.sql` (izin tabel + menjadikan akun Anda admin, lihat bagian Panel admin).
+4. Tambahkan produk lewat panel admin di `/admin`.
+
+> `schema.sql` aman dijalankan berulang kali (tabel dan data yang sudah ada tidak
+> dihapus; policy, trigger, dan view diperbarui ke versi terbaru). Jadi kalau ada
+> perubahan skema, cukup jalankan ulang file ini di SQL Editor.
 
 ## 2. Upload ke GitHub
 
@@ -60,3 +62,52 @@ cp .env.example .env   # isi URL dan anon key Supabase
 npm install
 npm run dev            # buka http://localhost:4321
 ```
+
+## Pemecahan masalah (dicatat 2026-12-10)
+
+### Muncul "Layanan sedang gangguan, coba lagi sebentar."
+Artinya variabel sudah terbaca, tapi query ke Supabase gagal. Buka `/status` di alamat Worker
+untuk melihat penyebab pastinya (`db.message`).
+
+| Pesan di `/status` | Penyebab | Solusi |
+|---|---|---|
+| `permission denied for table ...` | Role `anon` belum punya izin SELECT (policy RLS ada, tapi GRANT belum) | Jalankan SQL GRANT di bawah |
+| `Could not find the table ...` | `schema.sql` belum dijalankan | Jalankan `supabase/schema.sql` di SQL Editor |
+| `Invalid API key` | Key salah / bukan anon key | Pakai anon (public) key, bukan service role |
+| `urlValid: false` | URL salah | Harus `https://xxxx.supabase.co`, tanpa spasi/kutip/`/rest/v1` |
+
+Setelah mengubah variabel di Cloudflare, **deploy ulang** (variabel perlu ada di Build dan runtime).
+
+### SQL GRANT (jalankan sekali di Supabase > SQL Editor)
+```sql
+grant usage on schema public to anon, authenticated;
+
+grant select on public.categories, public.products, public.product_variants,
+               public.product_images, public.store_settings, public.catalog_products
+  to anon, authenticated;
+
+grant select on public.admins to authenticated;
+grant insert, update, delete on public.categories, public.products,
+               public.product_variants, public.product_images to authenticated;
+grant update on public.store_settings to authenticated;
+```
+
+### Catatan lain
+- `Base.astro`, `global.css`, `supabase.ts` di root zip adalah versi lama; yang dipakai ada di `src/`.
+- Setelah situs jalan, hapus `src/pages/status.ts` (halaman diagnosis sementara).
+
+## Panel admin (`/admin`)
+
+Kelola produk, varian (ukuran × warna × stok), foto, kategori, dan pengaturan toko (nama, nomor WA, template pesan)
+tanpa menyentuh SQL.
+
+Pemasangan (sekali saja):
+1. Supabase > Authentication > Users > **Add user** (email + password, centang *Auto Confirm User*).
+2. Edit email di `supabase/admin.sql`, lalu jalankan seluruh isinya di SQL Editor.
+3. Deploy, lalu buka `https://alamat-situs/admin` dan login.
+
+Catatan:
+- Foto otomatis dikecilkan (maks 1400px) dan diubah ke WebP sebelum diupload ke bucket `product-images`.
+- Foto pertama menjadi sampul; geser dengan tombol panah. Isi kolom warna foto agar foto ikut berganti saat pembeli memilih warna itu.
+- Foto di situs masih memakai gambar dummy selama `USE_DUMMY_IMAGES = true` di `src/lib/supabase.ts`. Ubah ke `false` setelah foto asli diupload.
+- Halaman `/admin` tidak diindeks mesin pencari dan hanya bisa menulis data kalau akun terdaftar di tabel `admins`.
