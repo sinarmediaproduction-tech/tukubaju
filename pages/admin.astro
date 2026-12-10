@@ -1,0 +1,577 @@
+---
+import '../styles/global.css';
+import { publicConfig } from '../lib/supabase';
+
+// Panel admin: tidak boleh di-cache atau diindeks
+Astro.response.headers.set('Cache-Control', 'no-store');
+---
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex,nofollow" />
+    <title>Admin</title>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+  </head>
+  <body class="adm">
+    <div id="app" data-url={publicConfig.url} data-key={publicConfig.key}></div>
+    <div id="toast" class="adm-toast" role="status" aria-live="polite"></div>
+
+    <script>
+      // @ts-nocheck
+      import { createClient } from '@supabase/supabase-js';
+
+      const root = document.getElementById('app');
+      const url = root.dataset.url, key = root.dataset.key;
+      const $ = (s, r = document) => r.querySelector(s);
+      const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+      const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const rp = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n || 0);
+      const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
+      const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
+
+      let toastT;
+      function toast(msg, bad = false) {
+        const t = $('#toast');
+        t.textContent = msg; t.className = 'adm-toast show' + (bad ? ' bad' : '');
+        clearTimeout(toastT); toastT = setTimeout(() => (t.className = 'adm-toast'), bad ? 6000 : 2600);
+      }
+      function errMsg(e) {
+        const m = e?.message || String(e);
+        if (/permission denied|row-level security/i.test(m)) return 'Izin ditolak. Pastikan supabase/admin.sql sudah dijalankan dan akun ini terdaftar sebagai admin. (' + m + ')';
+        if (/duplicate key/i.test(m)) return 'Data dobel: slug produk atau kombinasi ukuran/warna sudah ada.';
+        return m;
+      }
+
+      if (!url || !key) {
+        root.innerHTML = '<div class="adm-wrap"><p class="adm-err">Koneksi Supabase belum diatur. Isi PUBLIC_SUPABASE_URL dan PUBLIC_SUPABASE_ANON_KEY di Cloudflare lalu deploy ulang.</p></div>';
+        throw new Error('Supabase belum dikonfigurasi');
+      }
+
+      const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
+      const imgUrl = (p) => sb.storage.from('product-images').getPublicUrl(p).data.publicUrl;
+      const state = { user: null, cats: [], products: [], tab: 'produk' };
+
+      // ---------------------------------------------------------------- login
+      function renderLogin(msg = '', user = null) {
+        root.innerHTML = `
+          <div class="adm-login">
+            <h1>Admin</h1>
+            ${msg ? `<p class="adm-err">${esc(msg)}</p>` : ''}
+            ${user
+              ? `<p class="adm-sub">Masuk sebagai ${esc(user.email)}</p><button class="btn" id="logout">Keluar</button>`
+              : `<form id="lf" class="adm-form">
+                   <label>Email<input type="email" name="email" required autocomplete="username"></label>
+                   <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+                   <button class="btn" type="submit">Masuk</button>
+                 </form>`}
+          </div>`;
+        $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); renderLogin(); });
+        $('#lf')?.addEventListener('submit', async (e) => {
+          e.preventDefault();
+          const f = new FormData(e.target);
+          const btn = $('button', e.target); btn.disabled = true;
+          const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
+          if (error) { renderLogin(error.message === 'Invalid login credentials' ? 'Email atau password salah.' : error.message); return; }
+          boot();
+        });
+      }
+
+      async function boot() {
+        const { data: { session } } = await sb.auth.getSession();
+        if (!session) return renderLogin();
+        state.user = session.user;
+        const { data: adm, error } = await sb.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle();
+        if (error || !adm) return renderLogin(error ? errMsg(error) : 'Akun ini belum terdaftar sebagai admin. Jalankan bagian "Jadikan akun Anda admin" di supabase/admin.sql.', session.user);
+        await loadAll();
+        renderShell();
+      }
+
+      async function loadAll() {
+        const [c, p] = await Promise.all([
+          sb.from('categories').select('*').order('sort_order'),
+          sb.from('products')
+            .select('id, name, slug, base_price, is_published, is_featured, category_id, created_at, product_variants(stock, is_active), product_images(storage_path, sort_order)')
+            .order('created_at', { ascending: false }),
+        ]);
+        if (c.error || p.error) toast(errMsg(c.error || p.error), true);
+        state.cats = c.data ?? []; state.products = p.data ?? [];
+      }
+
+      // ---------------------------------------------------------------- shell
+      function renderShell() {
+        root.innerHTML = `
+          <header class="adm-head"><div class="adm-wrap adm-bar">
+            <strong class="adm-title">Admin</strong>
+            <nav class="chips" id="tabs">
+              <button class="chip" data-tab="produk">Produk</button>
+              <button class="chip" data-tab="kategori">Kategori</button>
+              <button class="chip" data-tab="pengaturan">Pengaturan</button>
+            </nav>
+            <span class="adm-right"><a href="/" target="_blank" rel="noopener">Lihat situs</a><button class="chip" id="logout">Keluar</button></span>
+          </div></header>
+          <main class="adm-wrap" id="view"></main>`;
+        $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+        $('#logout').addEventListener('click', async () => { await sb.auth.signOut(); renderLogin(); });
+        go(state.tab);
+      }
+
+      function go(tab) {
+        state.tab = tab;
+        $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+        ({ produk: renderProducts, kategori: renderCats, pengaturan: renderSettings })[tab]();
+      }
+
+      // ---------------------------------------------------------------- produk: daftar
+      function renderProducts() {
+        const rows = state.products.map((p) => {
+          const stock = (p.product_variants || []).filter((v) => v.is_active).reduce((a, v) => a + v.stock, 0);
+          const cover = (p.product_images || []).slice().sort((a, b) => a.sort_order - b.sort_order)[0];
+          return `<div class="adm-row" data-id="${p.id}">
+            <div class="adm-thumb">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy">` : ''}</div>
+            <div class="adm-main"><strong>${esc(p.name)}</strong><span class="adm-sub">${rp(p.base_price)} · stok ${stock}</span></div>
+            <div class="adm-acts">
+              <button class="chip" data-act="pub" aria-pressed="${p.is_published}">${p.is_published ? 'Tayang' : 'Draft'}</button>
+              <button class="chip" data-act="feat" aria-pressed="${p.is_featured}">Unggulan</button>
+              <button class="chip" data-act="edit">Edit</button>
+              <button class="chip adm-danger" data-act="del">Hapus</button>
+            </div></div>`;
+        }).join('');
+        $('#view').innerHTML = `
+          <div class="adm-top"><h2>Produk <span class="adm-sub">(${state.products.length})</span></h2>
+            <button class="btn" id="new">+ Produk baru</button></div>
+          <div class="adm-list">${rows || '<p class="empty">Belum ada produk. Klik “Produk baru”.</p>'}</div>`;
+        $('#new').onclick = () => openEditor(null);
+        $('.adm-list').onclick = async (e) => {
+          const b = e.target.closest('[data-act]'); if (!b) return;
+          const id = b.closest('.adm-row').dataset.id;
+          const p = state.products.find((x) => x.id === id);
+          if (b.dataset.act === 'edit') return openEditor(id);
+          if (b.dataset.act === 'pub' || b.dataset.act === 'feat') {
+            const col = b.dataset.act === 'pub' ? 'is_published' : 'is_featured';
+            const { error } = await sb.from('products').update({ [col]: !p[col] }).eq('id', id);
+            if (error) return toast(errMsg(error), true);
+            p[col] = !p[col]; renderProducts(); return;
+          }
+          if (b.dataset.act === 'del') {
+            if (!confirm(`Hapus "${p.name}" beserta varian dan fotonya? Tidak bisa dibatalkan.`)) return;
+            const paths = (p.product_images || []).map((i) => i.storage_path);
+            const { error } = await sb.from('products').delete().eq('id', id);
+            if (error) return toast(errMsg(error), true);
+            if (paths.length) await sb.storage.from('product-images').remove(paths);
+            toast('Produk dihapus'); await loadAll(); renderProducts();
+          }
+        };
+      }
+
+      // ---------------------------------------------------------------- produk: editor
+      let ed = null;
+
+      async function openEditor(id) {
+        ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', base_price: '', is_published: false, is_featured: false },
+               variants: [], images: [], removedImgs: [], removedVariantIds: [] };
+        if (id) {
+          const { data: p, error } = await sb.from('products')
+            .select('*, product_variants(*), product_images(*)').eq('id', id).single();
+          if (error) return toast(errMsg(error), true);
+          ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '',
+                      base_price: p.base_price, is_published: p.is_published, is_featured: p.is_featured };
+          ed.variants = p.product_variants
+            .sort((a, b) => (SIZES.indexOf(a.size) + 99) % 99 - (SIZES.indexOf(b.size) + 99) % 99 || a.color.localeCompare(b.color))
+            .map((v) => ({ id: v.id, size: v.size, color: v.color, color_hex: v.color_hex || '#1f2937', price: v.price, stock: v.stock, is_active: v.is_active }));
+          ed.images = p.product_images.sort((a, b) => a.sort_order - b.sort_order)
+            .map((i) => ({ id: i.id, path: i.storage_path, url: imgUrl(i.storage_path), color: i.color || '' }));
+        }
+        renderEditor();
+      }
+
+      const vRow = (v, i) => `
+        <div class="v-row" data-i="${i}">
+          <input class="v-size" list="sizes" value="${esc(v.size)}" placeholder="Ukuran" aria-label="Ukuran">
+          <input class="v-color" value="${esc(v.color)}" placeholder="Warna" aria-label="Warna">
+          <input class="v-hex" type="color" value="${esc(v.color_hex || '#1f2937')}" aria-label="Kode warna">
+          <input class="v-price" type="number" min="0" step="1000" value="${v.price ?? ''}" placeholder="Opsional" aria-label="Harga varian">
+          <input class="v-stock" type="number" min="0" step="1" value="${v.stock ?? 0}" aria-label="Stok">
+          <label class="v-act"><input class="v-active" type="checkbox" ${v.is_active ? 'checked' : ''}> aktif</label>
+          <button type="button" class="chip adm-danger" data-rm="${i}" aria-label="Hapus varian">✕</button>
+        </div>`;
+
+      const iItem = (im, i) => `
+        <div class="i-item" data-i="${i}">
+          <img src="${esc(im.url)}" alt="">
+          <input class="i-color" list="colors" value="${esc(im.color)}" placeholder="Semua warna" aria-label="Warna foto">
+          <div class="i-btns">
+            <button type="button" class="chip" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="Geser ke depan">←</button>
+            <button type="button" class="chip" data-mv="1" ${i === ed.images.length - 1 ? 'disabled' : ''} aria-label="Geser ke belakang">→</button>
+            <button type="button" class="chip adm-danger" data-rmi="${i}" aria-label="Hapus foto">✕</button>
+          </div>
+          ${i === 0 ? '<span class="i-cover">Sampul</span>' : ''}
+        </div>`;
+
+      function renderEditor() {
+        const f = ed.form;
+        $('#view').innerHTML = `
+          <div class="adm-top"><h2>${ed.id ? 'Edit produk' : 'Produk baru'}</h2><button class="chip" id="back">← Kembali</button></div>
+          <form id="pf" class="adm-form adm-card" novalidate>
+            <div class="adm-grid">
+              <label>Nama produk<input name="name" value="${esc(f.name)}" required maxlength="120"></label>
+              <label>Slug (alamat link)<input name="slug" value="${esc(f.slug)}" required pattern="[a-z0-9-]+"></label>
+              <label>Kategori<select name="category_id"><option value="">— tanpa kategori —</option>
+                ${state.cats.map((c) => `<option value="${c.id}" ${c.id === f.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
+              <label>Harga dasar (Rp)<input name="base_price" type="number" min="0" step="1000" value="${f.base_price}" required></label>
+            </div>
+            <label>Deskripsi<textarea name="description" rows="4" placeholder="Bahan, potongan, ukuran model, dll. Satu baris = satu paragraf.">${esc(f.description)}</textarea></label>
+            <div class="adm-checks">
+              <label><input type="checkbox" name="is_published" ${f.is_published ? 'checked' : ''}> Tayang di toko</label>
+              <label><input type="checkbox" name="is_featured" ${f.is_featured ? 'checked' : ''}> Unggulan (tampil di beranda)</label>
+            </div>
+
+            <fieldset class="adm-sec"><legend>Varian (ukuran × warna)</legend>
+              <div class="adm-gen">
+                <input id="g-color" placeholder="Nama warna, mis. Hitam">
+                <input id="g-hex" type="color" value="#1f2937" aria-label="Kode warna">
+                <input id="g-stock" type="number" min="0" value="5" aria-label="Stok awal">
+                <div class="chips" id="g-sizes">${SIZES.map((s) => `<button type="button" class="chip" data-gs="${s}" aria-pressed="false">${s}</button>`).join('')}</div>
+                <button type="button" class="chip" id="g-make">+ Buat varian</button>
+              </div>
+              <div id="vbox"></div>
+              <button type="button" class="chip" id="v-add">+ Varian manual</button>
+              <datalist id="sizes">${SIZES.map((s) => `<option value="${s}">`).join('')}</datalist>
+            </fieldset>
+
+            <fieldset class="adm-sec"><legend>Foto (foto pertama jadi sampul)</legend>
+              <div id="ibox" class="i-grid"></div>
+              <datalist id="colors"></datalist>
+              <label class="chip adm-file">+ Tambah foto<input id="files" type="file" accept="image/*" multiple hidden></label>
+              <p class="adm-sub">Foto otomatis dikecilkan dan dikonversi ke WebP sebelum diupload.</p>
+            </fieldset>
+
+            <div class="adm-save"><button class="btn" type="submit" id="save">Simpan</button></div>
+          </form>`;
+
+        renderVariants(); renderImages();
+
+        $('#back').onclick = () => go('produk');
+        const form = $('#pf');
+        form.elements.name.addEventListener('input', () => { if (!ed.form.slugTouched) form.elements.slug.value = slugify(form.elements.name.value); });
+        form.elements.slug.addEventListener('input', () => { ed.form.slugTouched = true; });
+
+        $('#g-sizes').onclick = (e) => { const b = e.target.closest('[data-gs]'); if (b) b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); };
+        $('#g-make').onclick = () => {
+          collect();
+          const color = $('#g-color').value.trim(); const sizes = $$('#g-sizes [aria-pressed="true"]').map((b) => b.dataset.gs);
+          if (!color || !sizes.length) return toast('Isi nama warna dan pilih minimal satu ukuran.', true);
+          for (const size of sizes) {
+            if (ed.variants.some((v) => v.size === size && v.color.toLowerCase() === color.toLowerCase())) continue;
+            ed.variants.push({ id: null, size, color, color_hex: $('#g-hex').value, price: null, stock: +$('#g-stock').value || 0, is_active: true });
+          }
+          $('#g-color').value = ''; $$('#g-sizes .chip').forEach((b) => b.setAttribute('aria-pressed', 'false'));
+          renderVariants();
+        };
+        // Enter di kolom pembuat varian = "Buat varian"; di kolom lain jangan menyimpan produk
+        form.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+          e.preventDefault();
+          if (e.target.closest('.adm-gen')) $('#g-make').click();
+        });
+        $('#v-add').onclick = () => { collect(); ed.variants.push({ id: null, size: '', color: '', color_hex: '#1f2937', price: null, stock: 0, is_active: true }); renderVariants(); };
+        $('#vbox').onclick = (e) => {
+          const b = e.target.closest('[data-rm]'); if (!b) return;
+          collect(); const [v] = ed.variants.splice(+b.dataset.rm, 1);
+          if (v.id) ed.removedVariantIds.push(v.id);
+          renderVariants();
+        };
+
+        $('#files').onchange = (e) => {
+          collect();
+          for (const file of e.target.files) ed.images.push({ id: null, file, url: URL.createObjectURL(file), color: '' });
+          e.target.value = ''; renderImages();
+        };
+        $('#ibox').onclick = (e) => {
+          const mv = e.target.closest('[data-mv]'), rm = e.target.closest('[data-rmi]');
+          if (!mv && !rm) return;
+          collect();
+          if (mv) {
+            const i = +mv.closest('.i-item').dataset.i, j = i + +mv.dataset.mv;
+            [ed.images[i], ed.images[j]] = [ed.images[j], ed.images[i]];
+          } else {
+            const [im] = ed.images.splice(+rm.dataset.rmi, 1);
+            if (im.id) ed.removedImgs.push(im);
+          }
+          renderImages();
+        };
+
+        form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+      }
+
+      function renderVariants() {
+        $('#vbox').innerHTML = ed.variants.length
+          ? `<div class="v-head"><span>Ukuran</span><span>Warna</span><span></span><span>Harga</span><span>Stok</span><span></span><span></span></div>` + ed.variants.map(vRow).join('')
+          : '<p class="adm-sub">Belum ada varian. Pilih warna + ukuran di atas, lalu “Buat varian”.</p>';
+        renderColorList();
+      }
+      function renderImages() {
+        $('#ibox').innerHTML = ed.images.length ? ed.images.map(iItem).join('') : '<p class="adm-sub">Belum ada foto.</p>';
+        renderColorList();
+      }
+      function renderColorList() {
+        const colors = [...new Set(ed.variants.map((v) => v.color).filter(Boolean))];
+        const dl = $('#colors'); if (dl) dl.innerHTML = colors.map((c) => `<option value="${esc(c)}">`).join('');
+      }
+
+      // Baca isi form ke state sebelum render ulang bagian tertentu
+      function collect() {
+        const f = $('#pf'); if (!f) return;
+        Object.assign(ed.form, {
+          name: f.elements.name.value, slug: f.elements.slug.value, category_id: f.elements.category_id.value, description: f.elements.description.value,
+          base_price: f.elements.base_price.value, is_published: f.elements.is_published.checked, is_featured: f.elements.is_featured.checked,
+        });
+        ed.variants = $$('.v-row', f).map((r) => {
+          const old = ed.variants[+r.dataset.i];
+          return { id: old?.id ?? null, size: $('.v-size', r).value.trim(), color: $('.v-color', r).value.trim(), color_hex: $('.v-hex', r).value,
+                   price: $('.v-price', r).value === '' ? null : Math.round(+$('.v-price', r).value), stock: Math.max(0, Math.round(+$('.v-stock', r).value || 0)),
+                   is_active: $('.v-active', r).checked };
+        });
+        $$('.i-item', f).forEach((el) => { const im = ed.images[+el.dataset.i]; if (im) im.color = $('.i-color', el).value.trim(); });
+      }
+
+      // Kecilkan + ubah ke WebP supaya selalu di bawah batas 2 MB bucket
+      async function compress(file) {
+        const bmp = await createImageBitmap(file);
+        const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
+        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        // Browser yang tidak bisa membuat WebP (mis. Safari/iOS) diam-diam menghasilkan PNG,
+        // jadi periksa hasilnya dan pakai JPEG kalau perlu.
+        for (const type of ['image/webp', 'image/jpeg']) {
+          if (type === 'image/jpeg') {
+            const g = c.getContext('2d');
+            g.globalCompositeOperation = 'destination-over'; // latar putih untuk foto transparan
+            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+          }
+          for (const q of [0.85, 0.7, 0.5]) {
+            const blob = await new Promise((res) => c.toBlob(res, type, q));
+            if (!blob || blob.type !== type) break;
+            if (blob.size < 1.9 * 1024 * 1024) return blob;
+          }
+        }
+        throw new Error(`Foto "${file.name}" gagal diproses atau terlalu besar.`);
+      }
+
+      async function save() {
+        collect();
+        const f = ed.form, btn = $('#save');
+        const price = Math.round(+f.base_price);
+        if (!f.name.trim()) return toast('Nama produk wajib diisi.', true);
+        if (!/^[a-z0-9-]+$/.test(f.slug)) return toast('Slug hanya boleh huruf kecil, angka, dan tanda minus.', true);
+        if (f.base_price === '' || !(price >= 0)) return toast('Harga dasar wajib diisi.', true);
+        const seen = new Set();
+        for (const v of ed.variants) {
+          if (!v.size || !v.color) return toast('Setiap varian harus punya ukuran dan warna.', true);
+          const k = v.size.toLowerCase() + '|' + v.color.toLowerCase();
+          if (seen.has(k)) return toast(`Varian ${v.size} / ${v.color} dobel.`, true);
+          seen.add(k);
+        }
+
+        btn.disabled = true; btn.textContent = 'Menyimpan…';
+        try {
+          const row = { name: f.name.trim(), slug: f.slug, category_id: f.category_id || null, description: f.description.trim() || null,
+                        base_price: price, is_published: f.is_published, is_featured: f.is_featured };
+          let id = ed.id;
+          if (id) {
+            const { error } = await sb.from('products').update(row).eq('id', id); if (error) throw error;
+          } else {
+            const { data, error } = await sb.from('products').insert(row).select('id').single(); if (error) throw error;
+            id = data.id; ed.id = id;
+          }
+
+          // Varian: hapus dulu yang dibuang (menghindari bentrok kombinasi), lalu update & tambah
+          if (ed.removedVariantIds.length) {
+            const { error } = await sb.from('product_variants').delete().in('id', ed.removedVariantIds); if (error) throw error;
+            ed.removedVariantIds = [];
+          }
+          for (const v of ed.variants.filter((x) => x.id)) {
+            const { error } = await sb.from('product_variants').update({ size: v.size, color: v.color, color_hex: v.color_hex, price: v.price, stock: v.stock, is_active: v.is_active }).eq('id', v.id);
+            if (error) throw error;
+          }
+          const fresh = ed.variants.filter((x) => !x.id);
+          if (fresh.length) {
+            const { data, error } = await sb.from('product_variants')
+              .insert(fresh.map((v) => ({ product_id: id, size: v.size, color: v.color, color_hex: v.color_hex, price: v.price, stock: v.stock, is_active: v.is_active })))
+              .select('id, size, color');
+            if (error) throw error;
+            for (const d of data) { const v = fresh.find((x) => x.size === d.size && x.color === d.color); if (v) v.id = d.id; }
+          }
+
+          // Foto: hapus yang dibuang, upload yang baru, simpan urutan
+          if (ed.removedImgs.length) {
+            const { error } = await sb.from('product_images').delete().in('id', ed.removedImgs.map((i) => i.id)); if (error) throw error;
+            await sb.storage.from('product-images').remove(ed.removedImgs.map((i) => i.path));
+            ed.removedImgs = [];
+          }
+          for (let i = 0; i < ed.images.length; i++) {
+            const im = ed.images[i];
+            if (im.id) {
+              const { error } = await sb.from('product_images').update({ sort_order: i, color: im.color || null }).eq('id', im.id); if (error) throw error;
+            } else {
+              btn.textContent = `Mengupload foto ${i + 1}/${ed.images.length}…`;
+              const blob = await compress(im.file);
+              const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+              const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+              const up = await sb.storage.from('product-images').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
+              if (up.error) throw up.error;
+              const { data, error } = await sb.from('product_images')
+                .insert({ product_id: id, storage_path: path, alt: row.name, color: im.color || null, sort_order: i }).select('id').single();
+              if (error) throw error;
+              im.id = data.id; im.path = path; im.file = null;
+            }
+          }
+
+          toast('Tersimpan');
+          await loadAll(); go('produk');
+        } catch (e) {
+          toast(errMsg(e), true);
+          btn.disabled = false; btn.textContent = 'Simpan';
+        }
+      }
+
+      // ---------------------------------------------------------------- kategori
+      function renderCats() {
+        $('#view').innerHTML = `
+          <div class="adm-top"><h2>Kategori</h2></div>
+          <form id="cadd" class="adm-form adm-card adm-inline">
+            <input name="name" placeholder="Nama kategori baru, mis. Kemeja" required>
+            <input name="sort_order" type="number" value="${state.cats.length + 1}" aria-label="Urutan" style="max-width:90px">
+            <button class="btn" type="submit">Tambah</button>
+          </form>
+          <div class="adm-list">${state.cats.map((c) => `
+            <div class="adm-row" data-id="${c.id}">
+              <div class="adm-main"><input class="c-name" value="${esc(c.name)}" aria-label="Nama"><span class="adm-sub">/${esc(c.slug)}</span></div>
+              <div class="adm-acts">
+                <input class="c-order" type="number" value="${c.sort_order}" aria-label="Urutan" style="max-width:80px">
+                <button class="chip" data-act="save">Simpan</button>
+                <button class="chip adm-danger" data-act="del">Hapus</button>
+              </div></div>`).join('') || '<p class="empty">Belum ada kategori.</p>'}</div>`;
+        $('#cadd').onsubmit = async (e) => {
+          e.preventDefault(); const f = new FormData(e.target);
+          const name = f.get('name').trim(); if (!name) return;
+          if (!slugify(name)) return toast('Nama kategori harus mengandung huruf atau angka.', true);
+          const { error } = await sb.from('categories').insert({ name, slug: slugify(name), sort_order: +f.get('sort_order') || 0 });
+          if (error) return toast(errMsg(error), true);
+          toast('Kategori ditambah'); await loadAll(); renderCats();
+        };
+        $('.adm-list').onclick = async (e) => {
+          const b = e.target.closest('[data-act]'); if (!b) return;
+          const row = b.closest('.adm-row'), id = row.dataset.id;
+          if (b.dataset.act === 'save') {
+            const { error } = await sb.from('categories').update({ name: $('.c-name', row).value.trim(), sort_order: +$('.c-order', row).value || 0 }).eq('id', id);
+            if (error) return toast(errMsg(error), true);
+            toast('Tersimpan'); await loadAll(); renderCats();
+          } else if (confirm('Hapus kategori ini? Produk di dalamnya tidak ikut terhapus, hanya jadi tanpa kategori.')) {
+            const { error } = await sb.from('categories').delete().eq('id', id);
+            if (error) return toast(errMsg(error), true);
+            toast('Kategori dihapus'); await loadAll(); renderCats();
+          }
+        };
+      }
+
+      // ---------------------------------------------------------------- pengaturan
+      async function renderSettings() {
+        $('#view').innerHTML = '<p class="adm-sub">Memuat…</p>';
+        const { data: s, error } = await sb.from('store_settings').select('*').eq('id', 1).single();
+        if (state.tab !== 'pengaturan') return; // sudah pindah tab selagi memuat
+        if (error) return toast(errMsg(error), true);
+        $('#view').innerHTML = `
+          <div class="adm-top"><h2>Pengaturan toko</h2></div>
+          <form id="sf" class="adm-form adm-card">
+            <label>Nama toko<input name="store_name" value="${esc(s.store_name)}" required></label>
+            <label>Nomor WhatsApp admin<input name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"></label>
+            <label>Template pesan WhatsApp<textarea name="wa_message_template" rows="5" required>${esc(s.wa_message_template)}</textarea></label>
+            <p class="adm-sub">Isi otomatis: <code>{produk}</code> <code>{ukuran}</code> <code>{warna}</code> <code>{link}</code></p>
+            <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
+            <div class="adm-save"><button class="btn" type="submit">Simpan</button></div>
+          </form>`;
+        $('#sf').onsubmit = async (e) => {
+          e.preventDefault(); const f = new FormData(e.target);
+          let ig = f.get('instagram_url').trim();
+          if (ig && !/^https?:\/\//i.test(ig)) ig = 'https://' + ig.replace(/^\/+/, '');
+          const { error } = await sb.from('store_settings').update({
+            store_name: f.get('store_name').trim(), whatsapp_number: f.get('whatsapp_number').replace(/\D/g, ''),
+            wa_message_template: f.get('wa_message_template'), instagram_url: ig || null,
+          }).eq('id', 1);
+          toast(error ? errMsg(error) : 'Pengaturan tersimpan (tampil di situs dalam ±2 menit)', !!error);
+        };
+      }
+
+      boot();
+    </script>
+  </body>
+</html>
+
+<style is:global>
+  body.adm { background: var(--paper); }
+  .adm-wrap { width: min(1080px, 100% - 32px); margin-inline: auto; padding-bottom: 80px; }
+  .adm-login { width: min(380px, 100% - 32px); margin: 12vh auto; display: grid; gap: 16px; }
+  .adm-login h1 { font-size: 2rem; }
+  .adm-head { position: sticky; top: 0; z-index: 20; background: rgba(251,250,247,.9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); margin-bottom: 24px; }
+  .adm-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 0 !important; }
+  .adm-title { font-family: var(--font-head); font-size: 1.2rem; }
+  .adm-right { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: .92rem; }
+  .adm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+  .adm-top h2 { font-size: 1.5rem; }
+  .adm-sub { color: var(--muted); font-size: .88rem; font-weight: 400; }
+  .adm-err { background: #fde8e6; border: 1px solid #f1b9b3; color: #8a2a20; padding: 10px 14px; border-radius: 10px; margin: 0; }
+  .adm-list { display: grid; gap: 10px; }
+  .adm-row { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 10px 14px; }
+  .adm-thumb { width: 52px; aspect-ratio: 3/4; border-radius: 8px; overflow: hidden; background: #ecebe5; flex: none; }
+  .adm-thumb img { width: 100%; height: 100%; object-fit: cover; }
+  .adm-main { flex: 1 1 200px; display: grid; gap: 2px; min-width: 0; }
+  .adm-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .adm-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  .adm-danger { color: #a32a1f; }
+  .adm-danger:hover { border-color: #a32a1f; }
+  .adm-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .adm-form { display: grid; gap: 14px; }
+  .adm-form label { display: grid; gap: 6px; font-weight: 600; font-size: .92rem; }
+  .adm-form input:not([type="checkbox"]):not([type="color"]), .adm-form select, .adm-form textarea, .adm-row input, .adm-gen input:not([type="color"]) {
+    min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font: 400 .95rem var(--font-body); background: #fff; color: var(--ink); width: 100%;
+  }
+  .adm-form textarea { padding: 10px 12px; resize: vertical; }
+  .adm-form input:focus, .adm-form select:focus, .adm-form textarea:focus, .adm-row input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.15); }
+  .adm-grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
+  @media (min-width: 720px) { .adm-grid { grid-template-columns: 1fr 1fr; } }
+  .adm-checks { display: flex; gap: 22px; flex-wrap: wrap; }
+  .adm-checks label, .v-act { display: flex; align-items: center; gap: 8px; font-weight: 500; grid-auto-flow: column; justify-content: start; }
+  .adm-sec { border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; margin: 0; }
+  .adm-sec legend { font-weight: 700; padding: 0 8px; }
+  .adm-gen { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding-bottom: 12px; border-bottom: 1px dashed var(--line); }
+  .adm-gen #g-color { flex: 1 1 160px; width: auto; }
+  .adm-gen #g-stock { width: 80px; }
+  input[type="color"] { width: 42px; height: 42px; padding: 2px; border: 1px solid var(--line); border-radius: 10px; background: #fff; cursor: pointer; }
+  .v-head, .v-row { display: grid; grid-template-columns: 90px 1fr 46px 130px 80px 70px 40px; gap: 8px; align-items: center; }
+  .v-head { font-size: .78rem; color: var(--muted); font-weight: 600; }
+  .v-row { margin-bottom: 8px; }
+  @media (max-width: 720px) {
+    .v-head { display: none; }
+    .v-row { grid-template-columns: 1fr 1fr 46px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
+    .v-row .v-price { grid-column: 1 / 3; }
+  }
+  .i-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
+  .i-item { position: relative; display: grid; gap: 6px; }
+  .i-item img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; background: #ecebe5; }
+  .i-item input { min-height: 36px !important; font-size: .85rem !important; }
+  .i-btns { display: flex; gap: 4px; }
+  .i-btns .chip { padding: 4px 10px; }
+  .i-cover { position: absolute; top: 8px; left: 8px; background: var(--tag); font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .adm-file { justify-self: start; }
+  .adm-save { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--surface) 40%); }
+  .adm-inline { grid-auto-flow: column; grid-template-columns: 1fr auto auto; margin-bottom: 14px; align-items: center; }
+  .adm-toast { position: fixed; left: 50%; bottom: 24px; transform: translate(-50%, 20px); background: var(--ink); color: #fff; padding: 12px 20px; border-radius: 999px; opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s; z-index: 50; max-width: min(560px, 92vw); font-size: .92rem; }
+  .adm-toast.show { opacity: 1; transform: translate(-50%, 0); }
+  .adm-toast.bad { background: #8a2a20; }
+</style>
