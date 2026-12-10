@@ -382,7 +382,7 @@ const config = {
 </Base>
 
 <style>
-  .detail { display: grid; gap: 14px; padding-top: 6px; padding-bottom: calc(124px + var(--sab)); }
+  .detail { display: grid; gap: 14px; padding-top: 6px; padding-bottom: calc(132px + var(--sab)); }
   .stage { position: relative; }
   .track {
     view-transition-name: product-img; /* foto kartu di katalog meluncur jadi galeri */
@@ -416,23 +416,23 @@ const config = {
   .swatch i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
   .size { min-width: 48px; }
 
-  /* Bar pesan menempel di bawah layar HP */
+  /* Bar pesan menempel di bawah layar HP: harga di kiri, stok di kanan, dua tombol sama besar */
   .buybar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
-    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
-    padding: 8px var(--gutter) calc(8px + var(--sab));
-    background: rgba(255,255,255,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 10px var(--gutter) calc(10px + var(--sab));
+    background: rgba(255,255,255,.97); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+    box-shadow: 0 -6px 18px rgba(29,36,51,.06);
   }
-  .bb-info { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; flex: 1 1 100%; line-height: 1.25; }
-  .bb-info strong { font-family: var(--font-head); font-size: 1rem; }
-  .stock { margin: 0; color: var(--muted); font-size: .74rem; }
-  .bb-actions { display: flex; gap: 8px; flex: 1 1 100%; }
-  .buybar .btn { padding: 0 14px; white-space: nowrap; }
-  .buybar .btn-wa { flex: 1.35 1 0; }
+  .bb-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; line-height: 1.25; }
+  .bb-info strong { flex: none; font-family: var(--font-head); font-size: 1.2rem; letter-spacing: -.01em; }
+  .stock { margin: 0; min-width: 0; text-align: right; color: var(--muted); font-size: .8rem; }
+  .bb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .buybar .btn { min-height: 48px; padding: 0 10px; white-space: nowrap; font-size: .92rem; }
   .buybar .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); }
-  .buybar .btn-cart { flex: 1 1 0; background: var(--surface); color: var(--indigo); box-shadow: inset 0 0 0 1.5px var(--indigo); }
+  .buybar .btn-cart { background: var(--surface); color: var(--indigo); box-shadow: inset 0 0 0 1.5px var(--indigo); }
   .buybar .btn-cart[aria-disabled="true"] { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); pointer-events: auto; }
-  .btn-cart svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  .btn-cart svg { width: 16px; height: 16px; flex: none; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
   :global(.cart-go) { color: var(--indigo); font-weight: 600; white-space: nowrap; }
 
   .desc { border-top: 1px solid var(--line); padding-top: 14px; max-width: 62ch; font-size: .9rem; }
@@ -476,10 +476,11 @@ const config = {
     .thumb { flex: 0 0 64px; aspect-ratio: 3 / 4; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; cursor: pointer; background: none; }
     .thumb[aria-pressed="true"] { border-color: var(--ink); }
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
-    .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; }
+    .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; box-shadow: none; }
     .bb-info strong { display: none; }
     .bb-info { flex: none; display: block; }
-    .bb-actions { display: grid; gap: 10px; }
+    .bb-actions { grid-template-columns: 1fr; gap: 10px; }
+    .stock { text-align: left; }
     .buybar .btn-wa, .buybar .btn-cart { flex: none; }
     .stock { font-size: .95rem; }
     .buybar .btn { width: 100%; }
@@ -499,10 +500,11 @@ const config = {
     .detail { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 20px; padding-top: 8px; padding-bottom: 0; align-items: start; }
     .gallery { position: sticky; top: 8px; }
     .track { aspect-ratio: 3 / 4; max-height: calc(100svh - 16px); margin-inline: auto; }
-    .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; }
+    .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; box-shadow: none; }
     .bb-info { flex: none; display: block; }
     .bb-info strong { display: none; }
-    .bb-actions { display: grid; gap: 10px; }
+    .bb-actions { grid-template-columns: 1fr; gap: 10px; }
+    .stock { text-align: left; }
     .buybar .btn-wa, .buybar .btn-cart { flex: none; width: 100%; }
     :global(.site-foot) { padding-bottom: 28px; margin-top: 24px; }
   }
