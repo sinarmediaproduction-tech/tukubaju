@@ -2,6 +2,7 @@
 import Base from '../../layouts/Base.astro';
 import { supabase, supabaseConfigured, imageUrl, getSettings } from '../../lib/supabase';
 import { rupiah } from '../../lib/format';
+import ProductCard from '../../components/ProductCard.astro';
 
 const { slug } = Astro.params;
 const [{ data: p, error }, s] = await Promise.all([supabase
@@ -32,6 +33,24 @@ const colors = [...new Map(variants.map((v) => [v.color, v.hex])).entries()];
 const prices = variants.map((v) => v.price);
 const minPrice = prices.length ? Math.min(...prices) : p.base_price;
 const cat = Array.isArray(p.categories) ? p.categories[0] : p.categories;
+
+// Produk serupa (kategori sama). Kalau gagal, halaman tetap tampil tanpa bagian ini.
+let related: any[] = [];
+if (cat) {
+  const { data } = await supabase.from('catalog_products').select('*').eq('category_slug', cat.slug).neq('slug', p.slug).limit(4);
+  related = data ?? [];
+}
+const stockOf = (c: string, sz: string) => variants.find((v) => v.color === c && v.size === sz)?.stock ?? 0;
+// Data terstruktur agar Google bisa menampilkan harga & ketersediaan
+const ld = {
+  '@context': 'https://schema.org', '@type': 'Product', name: p.name,
+  description: p.description ?? undefined, image: images.map((i) => i.url),
+  offers: {
+    '@type': 'AggregateOffer', priceCurrency: 'IDR', lowPrice: minPrice, highPrice: Math.max(minPrice, ...prices),
+    offerCount: variants.length,
+    availability: variants.some((v) => v.stock > 0) ? 'https://schema.org/InStock' : 'https://schema.org/OutOfStock',
+  },
+};
 
 const config = {
   variants, images,
@@ -123,8 +142,48 @@ const config = {
         </div>
       </div>
 
+      <script is:inline type="application/ld+json" set:html={JSON.stringify(ld).replace(/</g, '\\u003c')}></script>
       {p.description && <div class="desc">{p.description.split('\n').filter((l) => l.trim()).map((l) => <p>{l}</p>)}</div>}
+
+      {colors.length * sizes.length > 1 && (
+        <section class="avail" aria-label="Ketersediaan stok">
+          <h2>Ketersediaan</h2>
+          <div class="avail-scroll">
+            <table>
+              <thead><tr><th></th>{sizes.map((sz) => <th>{sz}</th>)}</tr></thead>
+              <tbody>
+                {colors.map(([c, hex]) => (
+                  <tr>
+                    <th scope="row">{hex && <i style={`background:${hex}`}></i>}{c}</th>
+                    {sizes.map((sz) => {
+                      const n = stockOf(c, sz);
+                      return <td><button type="button" data-c={c} data-s={sz} disabled={n <= 0} aria-label={`${c} ${sz}: ${n <= 0 ? 'habis' : n <= 3 ? `sisa ${n}` : 'tersedia'}`}>{n <= 0 ? '–' : n <= 3 ? `Sisa ${n}` : '✓'}</button></td>;
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p class="hint">Ketuk kotak untuk memilih kombinasi.</p>
+        </section>
+      )}
+
+      <section class="steps-box">
+        <h2>Cara pesan</h2>
+        <ol>
+          <li>Pilih warna dan ukuran.</li>
+          <li>Tekan <b>Keranjang</b> untuk beli beberapa barang, atau <b>Pesan via WhatsApp</b> untuk langsung.</li>
+          <li>Lanjutkan ke chat WhatsApp untuk konfirmasi pesanan.</li>
+        </ol>
+      </section>
     </div>
+
+    {related.length > 0 && (
+      <section class="related">
+        <h2>Produk serupa</h2>
+        <div class="grid">{related.map((r) => <ProductCard p={r} />)}</div>
+      </section>
+    )}
   </div>
 
   <script is:inline type="application/json" id="cfg" set:html={JSON.stringify(config).replace(/</g, '\\u003c')}></script>
@@ -150,6 +209,7 @@ const config = {
           const v = state.color ? find(state.color, b.dataset.size) : cfg.variants.find((x) => x.size === b.dataset.size && x.stock > 0);
           b.disabled = !v || v.stock <= 0;
         });
+        $$('.avail button').forEach((b) => b.classList.toggle('on', b.dataset.c === state.color && b.dataset.s === state.size));
         if ($('#colorName')) $('#colorName').textContent = state.color ? ': ' + state.color : '';
 
         const v = state.color && state.size ? find(state.color, state.size) : null;
@@ -299,6 +359,23 @@ const config = {
       $('#waBtn').addEventListener('click', (e) => {
         if (e.currentTarget.getAttribute('aria-disabled') === 'true') e.preventDefault();
       });
+      $$('.avail button').forEach((b) => b.addEventListener('click', () => {
+        colorBtns.find((x) => x.dataset.color === b.dataset.c)?.click();
+        sizeBtns.find((x) => x.dataset.size === b.dataset.s)?.click();
+      }));
+      // Ketuk foto utama untuk memperbesar
+      $$('.lb').forEach((n) => n.remove());
+      const lb = document.createElement('div');
+      lb.className = 'lb'; lb.hidden = true; lb.innerHTML = '<img alt="">';
+      document.body.appendChild(lb);
+      const closeLb = () => { lb.hidden = true; document.body.style.overflow = ''; };
+      lb.addEventListener('click', closeLb);
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb(); });
+      track.addEventListener('click', () => {
+        const im = cfg.images[cur]; if (!im) return;
+        lb.firstChild.src = im.url; lb.firstChild.alt = im.alt;
+        lb.hidden = false; document.body.style.overflow = 'hidden';
+      });
       render();
     })();
   </script>
@@ -360,6 +437,26 @@ const config = {
 
   .desc { border-top: 1px solid var(--line); padding-top: 14px; max-width: 62ch; font-size: .9rem; }
   .desc p { margin: 0 0 .6em; }
+  .track { cursor: zoom-in; }
+  h2 { font-size: 1rem; margin: 0 0 8px; }
+  .avail, .steps-box { border-top: 1px solid var(--line); padding-top: 14px; }
+  .avail-scroll { overflow-x: auto; }
+  .avail table { border-collapse: collapse; font-size: .85rem; min-width: 100%; }
+  .avail th { font-weight: 600; padding: 4px 6px; text-align: center; white-space: nowrap; }
+  .avail tbody th { text-align: left; padding-left: 0; }
+  .avail th i { display: inline-block; width: 12px; height: 12px; border-radius: 50%; margin-right: 6px; vertical-align: -1px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .avail td { padding: 3px; text-align: center; }
+  .avail button { min-width: 52px; min-height: 36px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: .8rem; cursor: pointer; }
+  .avail button:disabled { color: var(--muted); background: transparent; border-style: dashed; cursor: default; }
+  .avail button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .hint { margin: 6px 0 0; color: var(--muted); font-size: .78rem; }
+  .steps-box ol { margin: 0; padding-left: 1.2em; display: grid; gap: 4px; font-size: .88rem; color: var(--muted); }
+  .steps-box b { color: var(--ink); font-weight: 600; }
+  .related { grid-column: 1 / -1; margin-top: 12px; }
+  .related h2 { font-size: 1.1rem; margin-bottom: 12px; }
+  :global(.lb) { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(15,18,28,.92); cursor: zoom-out; }
+  :global(.lb[hidden]) { display: none; }
+  :global(.lb img) { max-width: 96vw; max-height: 92svh; object-fit: contain; border-radius: 8px; }
   :global(.site-foot) { padding-bottom: calc(116px + var(--sab)); margin-top: 24px; }
 
   /* Tablet & layar lebar: dua kolom, info menempel saat digulir */
