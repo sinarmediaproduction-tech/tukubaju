@@ -4,11 +4,27 @@ import { env } from 'cloudflare:workers';
 // Dibaca saat build (import.meta.env) atau saat berjalan di Cloudflare (env),
 // jadi variabel cukup diisi di salah satu tempat.
 const runtime = env as Record<string, string | undefined>;
-const url = import.meta.env.PUBLIC_SUPABASE_URL || runtime.PUBLIC_SUPABASE_URL;
-const key = import.meta.env.PUBLIC_SUPABASE_ANON_KEY || runtime.PUBLIC_SUPABASE_ANON_KEY;
 
-/** false kalau URL/anon key Supabase belum diisi di Cloudflare */
+// Buang spasi/kutip yang sering ikut tersalin saat paste di dashboard
+const clean = (v?: string) => (v ?? '').trim().replace(/^["']+|["']+$/g, '');
+const isHttpUrl = (u: string) => {
+  try { const p = new URL(u).protocol; return p === 'https:' || p === 'http:'; } catch { return false; }
+};
+
+const rawUrl = clean(import.meta.env.PUBLIC_SUPABASE_URL || runtime.PUBLIC_SUPABASE_URL);
+const key = clean(import.meta.env.PUBLIC_SUPABASE_ANON_KEY || runtime.PUBLIC_SUPABASE_ANON_KEY);
+const url = isHttpUrl(rawUrl) ? rawUrl : '';
+
+/** false kalau URL/anon key Supabase belum diisi atau URL-nya tidak valid */
 export const supabaseConfigured = Boolean(url && key);
+
+/** Untuk halaman /status: hanya info aman, tidak pernah menampilkan key */
+export const configInfo = {
+  urlSet: Boolean(rawUrl),
+  urlValid: Boolean(url),
+  host: url ? new URL(url).hostname : null,
+  keySet: Boolean(key),
+};
 
 export const supabase = createClient(
   url || 'https://belum-diatur.supabase.co',
