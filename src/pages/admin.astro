@@ -82,7 +82,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                    <button class="btn" type="submit">Masuk</button>
                  </form>`}
           </div>`;
-        $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); renderLogin(); });
+        $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); location.assign('/'); });
         $('#showpw')?.addEventListener('change', (e) => { $('[name=password]').type = e.target.checked ? 'text' : 'password'; });
         $('#lf')?.addEventListener('submit', async (e) => {
           e.preventDefault();
@@ -138,7 +138,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           </div></header>
           <main class="adm-wrap" id="view"></main>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
-        $('#logout').addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); renderLogin(); });
+        $('#logout').addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); });
         go(state.tab);
       }
 
