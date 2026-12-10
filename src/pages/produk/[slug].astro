@@ -1,6 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { supabase, imageUrl, getSettings } from '../../lib/supabase';
+import { supabase, supabaseConfigured, imageUrl, getSettings } from '../../lib/supabase';
 import { rupiah } from '../../lib/format';
 
 const { slug } = Astro.params;
@@ -11,7 +11,7 @@ const { data: p, error } = await supabase
   .eq('is_published', true)
   .maybeSingle();
 
-if (error) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
+if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
 if (!p) return Astro.rewrite('/404');
 
 const s = await getSettings();

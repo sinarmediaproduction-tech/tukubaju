@@ -1,7 +1,7 @@
 ---
 import Base from '../layouts/Base.astro';
 import ProductCard from '../components/ProductCard.astro';
-import { supabase } from '../lib/supabase';
+import { supabase, supabaseConfigured } from '../lib/supabase';
 
 const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
 const params = Astro.url.searchParams;
@@ -23,7 +23,7 @@ const [{ data: products, error }, { data: cats }] = await Promise.all([
   supabase.from('categories').select('name, slug').order('sort_order'),
 ]);
 
-if (error) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
+if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
 
 // Bangun URL filter dengan mempertahankan parameter lain
 const link = (key: string, val: string) => {
