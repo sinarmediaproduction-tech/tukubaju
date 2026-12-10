@@ -220,14 +220,26 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const rows = state.products.map((p) => {
           const stock = stokOf(p), habis = stock <= 0;
           const cover = (p.product_images || []).slice().sort((a, b) => a.sort_order - b.sort_order)[0];
-          return `<div class="adm-row" data-id="${p.id}" data-pub="${p.is_published}" data-habis="${habis}">
-            <div class="adm-thumb">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy" decoding="async">` : ''}</div>
-            <div class="adm-main"><strong>${esc(p.name)}</strong><span class="adm-sub">Jual ${rp(p.base_price)}${p.cost_price != null ? ` · Modal ${rp(p.cost_price)} · <b class="${p.base_price < p.cost_price ? 'adm-bad' : 'adm-good'}">Untung ${untungTxt(untungOf(p.base_price, p.cost_price))}</b>` : ''} · <span class="${habis ? 'adm-bad' : ''}">${habis ? 'stok habis' : 'stok ' + stock}</span></span></div>
-            <div class="adm-acts">
-              <button class="chip" data-act="pub" aria-pressed="${p.is_published}">${p.is_published ? 'Tayang' : 'Draft'}</button>
-              <button class="chip" data-act="feat" aria-pressed="${p.is_featured}">Unggulan</button>
-              <button class="chip" data-act="edit">Edit</button>
-              <button class="chip adm-danger" data-act="del">Hapus</button>
+          const u = p.cost_price != null ? untungOf(p.base_price, p.cost_price) : null;
+          const stokCls = habis ? 'bad' : stock <= LOW ? 'warn' : '';
+          const stokTxt = habis ? 'Stok habis' : stock <= LOW ? `Sisa ${stock}` : `Stok ${stock}`;
+          return `<div class="adm-row pr" data-id="${p.id}" data-pub="${p.is_published}" data-habis="${habis}">
+            <div class="adm-thumb" data-act="edit" role="button" tabindex="-1" aria-label="Edit ${esc(p.name)}">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy" decoding="async">` : ''}</div>
+            <div class="pr-info" data-act="edit">
+              <strong class="pr-name">${esc(p.name)}</strong>
+              <div class="pr-price">${rp(p.base_price)}${p.cost_price != null ? `<small>modal ${rp(p.cost_price)}</small>` : ''}</div>
+              <div class="pr-meta">
+                ${u ? `<span class="pr-pill ${u.rp < 0 ? 'bad' : 'good'}">Untung ${untungTxt(u)}</span>` : ''}
+                <span class="pr-pill ${stokCls}">${stokTxt}</span>
+              </div>
+            </div>
+            <div class="pr-foot">
+              <button class="pr-sw" data-act="pub" aria-pressed="${p.is_published}"><span class="trk"></span><span class="pr-lbl">${p.is_published ? 'Tayang' : 'Draft'}</span></button>
+              <button class="pr-sw pr-star" data-act="feat" aria-pressed="${p.is_featured}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3.5 2.6 5.4 5.9.8-4.3 4.1 1 5.8L12 16.8 6.8 19.6l1-5.8-4.3-4.1 5.9-.8z"/></svg>Unggulan</button>
+              <span class="pr-end">
+                <button class="chip pr-edit" data-act="edit">Edit</button>
+                <button class="pr-ico adm-danger" data-act="del" aria-label="Hapus ${esc(p.name)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></svg></button>
+              </span>
             </div></div>`;
         }).join('');
         $('#view').innerHTML = `
@@ -268,7 +280,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             p[col] = !p[col];
             // Ubah tombolnya saja, posisi gulir daftar tetap
             b.setAttribute('aria-pressed', String(p[col]));
-            if (col === 'is_published') { b.textContent = p[col] ? 'Tayang' : 'Draft'; row.dataset.pub = String(p[col]); }
+            if (col === 'is_published') { const l = $('.pr-lbl', b); if (l) l.textContent = p[col] ? 'Tayang' : 'Draft'; row.dataset.pub = String(p[col]); }
             saring(); return;
           }
           if (b.dataset.act === 'del') {
@@ -972,6 +984,44 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
 <style is:global>
   body.adm { background: var(--paper); }
+  /* ===== Daftar produk (kartu) ===== */
+  .adm-row.pr { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px 14px; align-items: start; padding: 14px; border-radius: 16px; transition: border-color .2s, box-shadow .2s; }
+  @media (hover: hover) { .adm-row.pr:hover { border-color: #d2d0c6; box-shadow: 0 6px 18px rgba(29,36,51,.06); } }
+  .pr .adm-thumb { width: 64px; border-radius: 10px; cursor: pointer; }
+  .pr .adm-thumb img { transition: opacity .25s, filter .25s; }
+  .pr[data-pub="false"] .adm-thumb img { opacity: .5; filter: grayscale(.6); }
+  .pr-info { display: grid; gap: 4px; min-width: 0; cursor: pointer; align-content: start; }
+  .pr-name { font-weight: 600; font-size: 1rem; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; }
+  .pr-price { font: 700 1.15rem/1.2 var(--font-head); }
+  .pr-price small { font: 400 .8rem var(--font-body); color: var(--muted); margin-left: 8px; }
+  .pr-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+  .pr-pill { font-size: .74rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; background: #eceae3; color: var(--ink); white-space: nowrap; }
+  .pr-pill.good { background: #d6f0df; color: #1f6b43; }
+  .pr-pill.warn { background: #fff0c9; color: #8a5a00; }
+  .pr-pill.bad { background: #fde8e6; color: #8a2a20; }
+  .pr-foot { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+  .pr-end { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 44px; gap: 8px; }
+  .pr-sw { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 40px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink); font: 500 .84rem var(--font-body); cursor: pointer; transition: background-color .2s, border-color .2s; }
+  .pr-sw:active { transform: scale(.98); }
+  .pr-sw .trk { position: relative; width: 30px; height: 18px; border-radius: 999px; background: #cfcdc4; flex: none; transition: background-color .2s; }
+  .pr-sw .trk::after { content: ''; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .2s; }
+  .pr-sw[aria-pressed="true"] .trk { background: var(--wa); }
+  .pr-sw[aria-pressed="true"] .trk::after { transform: translateX(12px); }
+  .pr-sw svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linejoin: round; transition: fill .2s, stroke .2s; }
+  .pr-star[aria-pressed="true"] { background: #fdf3d2; border-color: #ecd28a; }
+  .pr-star[aria-pressed="true"] svg { fill: #e0a800; stroke: #a36a00; }
+  .chip.pr-edit { background: var(--indigo); border-color: var(--indigo); color: #fff; min-height: 40px; font-weight: 600; }
+  .pr-ico { display: grid; place-items: center; width: 44px; min-height: 40px; border: 1px solid var(--line); border-radius: 999px; background: #fff; cursor: pointer; transition: border-color .2s, background-color .2s; }
+  .pr-ico svg { width: 19px; height: 19px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  @media (hover: hover) { .pr-ico:hover { border-color: #a32a1f; background: #fdf1ef; } .pr-sw:hover { border-color: var(--ink); } }
+  @media (min-width: 720px) {
+    .adm-row.pr { grid-template-columns: 72px minmax(0, 1fr) auto; align-items: center; padding: 14px 18px; }
+    .pr .adm-thumb { width: 72px; }
+    .pr-foot { grid-column: auto; display: flex; align-items: center; padding: 0; border: 0; gap: 8px; }
+    .pr-end { display: flex; grid-column: auto; margin-left: 8px; }
+    .pr-sw { padding: 0 14px 0 10px; }
+    .chip.pr-edit { padding: 0 20px; }
+  }
   /* ===== Transisi halus antar menu admin ===== */
   @keyframes adm-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
   @keyframes adm-soft { from { opacity: .35; } to { opacity: 1; } }
