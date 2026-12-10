@@ -61,7 +61,13 @@ export type Settings = {
   transfer_enabled: boolean;
   bank_accounts: BankAccount[];
   payment_note: string | null;
+  hero_slides: HeroSlide[];
+  hero_interval: number;
 };
+export type HeroSlide = { title: string; subtitle: string };
+export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
+  { title: 'Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.', subtitle: 'Semua koleksi lengkap dengan stok tiap ukuran dan warna.' },
+];
 export type BankAccount = { bank: string; number: string; holder: string };
 
 /** Rapikan daftar rekening dari database (jsonb): buang yang kosong, batasi panjang & jumlah */
@@ -74,6 +80,18 @@ const cleanBanks = (v: unknown): BankAccount[] =>
     }))
     .filter((b) => b.bank && b.number)
     .slice(0, 5);
+
+/** Rapikan teks beranda dari database (jsonb): buang yang kosong, batasi panjang & jumlah */
+const cleanHero = (v: unknown): HeroSlide[] => {
+  const list = (Array.isArray(v) ? v : [])
+    .map((h: any) => ({
+      title: String(h?.title ?? '').trim().slice(0, 90),
+      subtitle: String(h?.subtitle ?? '').trim().slice(0, 160),
+    }))
+    .filter((h) => h.title)
+    .slice(0, 6);
+  return list.length ? list : DEFAULT_HERO_SLIDES;
+};
 
 /** Ubah 0812…, +62 812…, 62-812… menjadi 62812… (format wa.me) */
 export const normalizeWa = (n: string) => {
@@ -107,6 +125,9 @@ async function loadSettings(): Promise<Settings> {
       transfer_enabled: data.transfer_enabled ?? false,
       bank_accounts: cleanBanks(data.bank_accounts),
       payment_note: data.payment_note ?? null,
+      // Kolom teks beranda bisa belum ada kalau migrasi 2026-12-13_hero_slides.sql belum dijalankan
+      hero_slides: cleanHero(data.hero_slides),
+      hero_interval: Math.min(15, Math.max(3, Number(data.hero_interval) || 5)),
     } as Settings;
     settingsCache = { at: Date.now(), value };
     return value;
@@ -121,5 +142,7 @@ async function loadSettings(): Promise<Settings> {
     transfer_enabled: false,
     bank_accounts: [],
     payment_note: null,
+    hero_slides: DEFAULT_HERO_SLIDES,
+    hero_interval: 5,
   };
 }

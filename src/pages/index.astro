@@ -1,24 +1,38 @@
 ---
 import Base from '../layouts/Base.astro';
 import ProductCard from '../components/ProductCard.astro';
-import { supabase } from '../lib/supabase';
+import { supabase, getSettings } from '../lib/supabase';
 
-const [{ data: cats }, { data: featured }] = await Promise.all([
+const [{ data: cats }, { data: featured }, settings] = await Promise.all([
   supabase.from('categories').select('name, slug').order('sort_order'),
   supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name, discount_percent')
     .order('is_featured', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(8),
+  getSettings(),
 ]);
+const slides = settings.hero_slides;
+const interval = settings.hero_interval * 1000;
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
 // max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
 Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
 ---
 <Base>
   <section class="wrap">
-    <div class="hero">
-      <h1>Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.</h1>
-      <p>Semua koleksi lengkap dengan stok tiap ukuran dan warna.</p>
+    <div class="hero" data-interval={interval}>
+      <div class="hero-slides" aria-live="off">
+        {slides.map((s, i) => (
+          <div class={`hero-slide${i === 0 ? ' on' : ''}`} aria-hidden={i === 0 ? 'false' : 'true'}>
+            <h1>{s.title}</h1>
+            {s.subtitle && <p>{s.subtitle}</p>}
+          </div>
+        ))}
+      </div>
+      {slides.length > 1 && (
+        <div class="hero-dots" role="group" aria-label="Pilih teks">
+          {slides.map((_, i) => <button type="button" class={i === 0 ? 'on' : ''} aria-label={`Teks ${i + 1}`} data-i={i}></button>)}
+        </div>
+      )}
       <a class="btn" href="/katalog">Lihat semua koleksi</a>
     </div>
   </section>
@@ -43,12 +57,48 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
   </section>
 </Base>
 
+<script>
+  // Ganti teks beranda otomatis. Berhenti saat disentuh/diarahkan kursor, dan tidak jalan
+  // kalau pengunjung memilih mengurangi animasi di perangkatnya.
+  const hero = document.querySelector<HTMLElement>('.hero[data-interval]');
+  const slides = hero ? [...hero.querySelectorAll<HTMLElement>('.hero-slide')] : [];
+  if (hero && slides.length > 1) {
+    const dots = [...hero.querySelectorAll<HTMLButtonElement>('.hero-dots button')];
+    const delay = Math.max(3000, Number(hero.dataset.interval) || 5000);
+    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let cur = 0, timer: number | undefined;
+    const show = (n: number) => {
+      cur = (n + slides.length) % slides.length;
+      slides.forEach((el, i) => { el.classList.toggle('on', i === cur); el.setAttribute('aria-hidden', String(i !== cur)); });
+      dots.forEach((d, i) => d.classList.toggle('on', i === cur));
+    };
+    const stop = () => { clearInterval(timer); timer = undefined; };
+    const start = () => { if (!reduce && !timer && !document.hidden) timer = window.setInterval(() => show(cur + 1), delay); };
+    dots.forEach((d) => d.addEventListener('click', () => { show(+d.dataset.i!); stop(); start(); }));
+    hero.addEventListener('mouseenter', stop);
+    hero.addEventListener('mouseleave', start);
+    hero.addEventListener('touchstart', stop, { passive: true });
+    hero.addEventListener('touchend', () => { stop(); setTimeout(start, delay); }, { passive: true });
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+    start();
+  }
+</script>
+
 <style>
   .hero {
     margin-top: 12px; padding: 22px 18px 20px; border-radius: 18px; color: var(--indigo-ink);
     background: radial-gradient(120% 140% at 100% 0%, #4a5f9e 0%, var(--indigo) 55%, #232f58 100%);
     display: grid; gap: 8px; justify-items: start;
   }
+  /* Semua teks menumpuk di satu sel grid supaya tinggi hero tetap (tidak loncat saat berganti) */
+  .hero-slides { display: grid; width: 100%; }
+  .hero-slide { grid-area: 1 / 1; display: grid; gap: 8px; align-content: start; opacity: 0; visibility: hidden; transform: translateY(6px); transition: opacity .5s, transform .5s, visibility 0s .5s; }
+  .hero-slide.on { opacity: 1; visibility: visible; transform: none; transition: opacity .5s, transform .5s; }
+  .hero-dots { display: flex; gap: 2px; margin-top: 2px; }
+  .hero-dots button { width: 24px; height: 24px; padding: 0; border: 0; background: none; cursor: pointer; display: grid; place-items: center; }
+  .hero-dots button::before { content: ''; width: 8px; height: 8px; border-radius: 99px; background: rgba(255,255,255,.4); transition: width .25s, background .25s; }
+  .hero-dots button.on::before { width: 20px; background: #fff; }
+  @media (prefers-reduced-motion: reduce) { .hero-slide, .hero-slide.on { transition: none; transform: none; } }
   .hero h1 { font-size: clamp(1.4rem, 6vw, 3.4rem); line-height: 1.15; max-width: 20ch; }
   .hero p { margin: 0; opacity: .85; max-width: 44ch; font-size: .9rem; line-height: 1.45; }
   .hero .btn { background: #fff; color: var(--indigo); margin-top: 8px; min-height: 40px; padding: 0 18px; font-size: .88rem; }

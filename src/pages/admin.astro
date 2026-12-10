@@ -72,6 +72,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (/permission denied|row-level security/i.test(m)) return 'Izin ditolak. Pastikan supabase/admin.sql sudah dijalankan dan akun ini terdaftar sebagai admin. (' + m + ')';
         if (/schema cache|does not exist|Could not find the (function|table)/i.test(m) && /order/i.test(m)) return 'Fitur pesanan belum aktif di database. Jalankan supabase/migrations/2026-12-10_orders.sql di Supabase > SQL Editor.';
         if (/cod_enabled|transfer_enabled|bank_accounts|payment_note|payment_method|p_payment/i.test(m)) return 'Fitur pembayaran belum aktif di database. Jalankan supabase/migrations/2026-12-12_payment.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.';
+        if (/hero_slides|hero_interval/i.test(m)) return 'Fitur teks beranda belum aktif di database. Jalankan supabase/migrations/2026-12-13_hero_slides.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.';
         if (/duplicate key/i.test(m)) return 'Data dobel: slug produk atau kombinasi ukuran/warna sudah ada.';
         return m;
       }
@@ -1009,6 +1010,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
 
             <fieldset class="adm-pay">
+              <legend>Teks beranda (berganti otomatis)</legend>
+              ${'hero_slides' in s ? '' : '<p class="adm-err">Kolom teks beranda belum ada di database. Jalankan supabase/migrations/2026-12-13_hero_slides.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+              <p class="adm-sub">Tiap baris = satu tampilan di beranda. Isi satu saja kalau tidak mau berganti. Maksimal 6.</p>
+              <div id="heroRows" class="bank-rows"></div>
+              <button type="button" class="chip" id="heroAdd">+ Tambah teks</button>
+              <label>Ganti tiap
+                <select name="hero_interval">${[3, 4, 5, 6, 8, 10, 15].map((n) => `<option value="${n}" ${(+s.hero_interval || 5) === n ? 'selected' : ''}>${n} detik</option>`).join('')}</select></label>
+            </fieldset>
+
+            <fieldset class="adm-pay">
               <legend>Metode pembayaran di checkout</legend>
               ${'cod_enabled' in s ? '' : '<p class="adm-err">Kolom pembayaran belum ada di database. Jalankan supabase/migrations/2026-12-12_payment.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
               <label class="adm-check"><input type="checkbox" name="cod_enabled" ${s.cod_enabled ?? true ? 'checked' : ''}> Bayar di tempat (COD)</label>
@@ -1027,6 +1038,18 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <input class="bk-holder" value="${esc(b.holder || '')}" maxlength="60" placeholder="Atas nama" aria-label="Atas nama">
             <button type="button" class="chip adm-danger bk-del" aria-label="Hapus rekening">Hapus</button>
           </div>`;
+        // Teks beranda: tiap baris = judul besar + kalimat kecil di bawahnya
+        const heroRow = (h = {}) => `<div class="bank-row hero-row">
+            <input class="hr-title" value="${esc(h.title || '')}" maxlength="90" placeholder="Judul (mis. Pilih modelnya, tentukan ukuran)" aria-label="Judul">
+            <input class="hr-sub" value="${esc(h.subtitle || '')}" maxlength="160" placeholder="Kalimat di bawah judul (opsional)" aria-label="Kalimat di bawah judul">
+            <button type="button" class="chip adm-danger hr-del" aria-label="Hapus teks">Hapus</button>
+          </div>`;
+        const hero0 = Array.isArray(s.hero_slides) && s.hero_slides.length ? s.hero_slides : [{ title: 'Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.', subtitle: 'Semua koleksi lengkap dengan stok tiap ukuran dan warna.' }];
+        $('#heroRows').innerHTML = hero0.map(heroRow).join('');
+        const syncHeroAdd = () => { $('#heroAdd').hidden = $('#heroRows').children.length >= 6; };
+        syncHeroAdd();
+        $('#heroAdd').onclick = () => { $('#heroRows').insertAdjacentHTML('beforeend', heroRow()); syncHeroAdd(); $('#heroRows').lastElementChild.querySelector('.hr-title').focus(); };
+        $('#heroRows').onclick = (e) => { const d = e.target.closest('.hr-del'); if (d) { d.closest('.hero-row').remove(); syncHeroAdd(); } };
         const banks0 = Array.isArray(s.bank_accounts) ? s.bank_accounts : [];
         $('#bankRows').innerHTML = banks0.map(bankRow).join('');
         const syncBankAdd = () => { $('#bankAdd').hidden = $('#bankRows').children.length >= 5; };
@@ -1040,6 +1063,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             number: r.querySelector('.bk-no').value.trim(),
             holder: r.querySelector('.bk-holder').value.trim(),
           })).filter((b) => b.bank || b.number || b.holder);
+          const hero = [...document.querySelectorAll('#heroRows .hero-row')].map((r) => ({
+            title: r.querySelector('.hr-title').value.trim(),
+            subtitle: r.querySelector('.hr-sub').value.trim(),
+          })).filter((h) => h.title || h.subtitle);
+          if (hero.some((h) => !h.title)) return toast('Tiap teks beranda harus punya judul.', true);
           if (banks.some((b) => !b.bank || !b.number)) return toast('Tiap rekening harus punya nama bank dan nomor rekening.', true);
           if (f.get('transfer_enabled') && !banks.length) return toast('Isi minimal satu rekening, atau matikan opsi Transfer bank.', true);
           if (!f.get('cod_enabled') && !f.get('transfer_enabled') && !confirm('Semua metode pembayaran dimatikan, pembeli tidak akan melihat pilihan pembayaran. Lanjutkan?')) return;
@@ -1050,6 +1078,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             wa_message_template: f.get('wa_message_template'), instagram_url: ig || null,
             cod_enabled: !!f.get('cod_enabled'), transfer_enabled: !!f.get('transfer_enabled'),
             bank_accounts: banks, payment_note: (f.get('payment_note') || '').trim() || null,
+            ...('hero_slides' in s ? { hero_slides: hero.length ? hero : hero0.slice(0, 1), hero_interval: +f.get('hero_interval') || 5 } : {}),
           }).eq('id', 1);
           toast(error ? errMsg(error) : 'Pengaturan tersimpan (tampil di situs dalam ±2 menit)', !!error);
         };
@@ -1166,8 +1195,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-check input { width: 18px; height: 18px; flex: none; }
   .bank-rows { display: grid; gap: 10px; }
   .bank-row { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }
-  .bank-row .bk-del { justify-self: end; }
-  @media (min-width: 720px) { .bank-row { grid-template-columns: 120px 1fr 1fr auto; align-items: center; } .bank-row .bk-del { justify-self: auto; } }
+  .bank-row .bk-del, .bank-row .hr-del { justify-self: end; }
+  @media (min-width: 720px) { .bank-row { grid-template-columns: 120px 1fr 1fr auto; align-items: center; } .bank-row .bk-del { justify-self: auto; } .bank-row.hero-row { grid-template-columns: 1fr 1fr auto; } .bank-row .hr-del { justify-self: auto; } }
   .ord-total { display: flex; justify-content: space-between; gap: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
   .ord-profit { border-top: 0; padding-top: 0; }
   .ord-note { margin: 0; font-size: .88rem; white-space: pre-line; }
