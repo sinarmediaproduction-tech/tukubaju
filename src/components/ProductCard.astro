@@ -1,11 +1,11 @@
 ---
 import { imageUrl, thumbUrl } from '../lib/supabase';
-import { rupiah } from '../lib/format';
+import { rupiah, afterDisc } from '../lib/format';
 
 interface Props {
   p: { slug: string; name: string; min_price: number; total_stock: number;
        sizes: string[] | null; colors: string[] | null; cover_path: string | null;
-       category_name?: string | null };
+       category_name?: string | null; discount_percent?: number | null };
   eager?: boolean;
   prefetch?: 'viewport' | 'hover';
 }
@@ -14,6 +14,7 @@ const full = imageUrl(p.cover_path);
 const img = thumbUrl(p.cover_path);
 // Foto lama belum punya versi kecil: kalau gagal dimuat, pakai foto penuh
 const fallback = img !== full ? `this.onerror=null;this.src='${full}'` : undefined;
+const disc = p.discount_percent ?? 0;
 const out = p.total_stock <= 0;
 const low = !out && p.total_stock <= 5;
 
@@ -33,11 +34,12 @@ const colors = p.colors?.length ?? 0;
     {out
       ? <span class="badge-out">Stok habis</span>
       : p.category_name && <span class="badge-cat">{p.category_name}</span>}
+    {!out && disc > 0 && <span class="badge-disc">-{disc}%</span>}
     {low && <span class="badge-low">Sisa {p.total_stock}</span>}
   </div>
   <div class="card-body">
     <span class="card-name">{p.name}</span>
-    <span class="card-price">{rupiah(p.min_price)}</span>
+    <span class="card-price">{rupiah(afterDisc(p.min_price, disc))}{disc > 0 && <s class="was">{rupiah(p.min_price)}</s>}</span>
     {!out && (shown.length > 0 || colors > 0) && (
       <span class="card-opts">
         {shown.length > 0 && (

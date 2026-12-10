@@ -92,3 +92,10 @@ body:not(.adm) .cart .addr textarea, body:not(.adm) .cart .l-img { border-radius
   @keyframes head-shadow { to { box-shadow: 0 8px 24px -16px rgba(27,39,80,.35); } }
 }
 @media (prefers-reduced-motion: reduce) { body:not(.adm) .card:hover, body:not(.adm) .card:hover .card-img img { transform: none; } }
+
+/* Diskon */
+.was { color: var(--muted); font-weight: 500; text-decoration: line-through; }
+body:not(.adm) .card-price .was { font-size: .78em; margin-left: 6px; white-space: nowrap; }
+body:not(.adm) .badge-disc { position: absolute; right: 8px; top: 8px; background: #c4321f; color: #fff; font-size: .72rem; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
+body:not(.adm) .deal { display: flex; align-items: center; gap: 10px; margin: 0; }
+body:not(.adm) .deal b { color: #c4321f; font-size: .85rem; }

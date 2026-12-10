@@ -10,12 +10,12 @@ const ukuran = params.get('ukuran') ?? '';
 const q = (params.get('q') ?? '').trim().slice(0, 60);
 const urut = params.get('urut') ?? 'baru';
 
-let query = supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name');
+let query = supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name, discount_percent');
 if (kategori) query = query.eq('category_slug', kategori);
 if (ukuran) query = query.contains('sizes', [ukuran]);
 if (q) query = query.ilike('name', `%${q.replace(/[%_,()]/g, ' ')}%`);
-query = urut === 'murah' ? query.order('min_price', { ascending: true })
-      : urut === 'mahal' ? query.order('min_price', { ascending: false })
+query = urut === 'murah' ? query.order('final_price', { ascending: true })
+      : urut === 'mahal' ? query.order('final_price', { ascending: false })
       : query.order('created_at', { ascending: false });
 
 // Muat bertahap (36 per halaman) supaya satu kunjungan tidak menarik ratusan produk + foto

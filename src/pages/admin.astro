@@ -156,7 +156,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const [c, p, k] = await Promise.all([
           sb.from('categories').select('*').order('sort_order'),
           sb.from('products')
-            .select('id, name, slug, base_price, is_published, is_featured, category_id, created_at, product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, sort_order)')
+            .select('id, name, slug, base_price, discount_percent, is_published, is_featured, category_id, created_at, product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, sort_order)')
             .order('created_at', { ascending: false }),
           sb.from('product_costs').select('product_id, cost_price'),   // harga dasar (modal), khusus admin
         ]);
@@ -227,7 +227,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <div class="adm-thumb" data-act="edit" role="button" tabindex="-1" aria-label="Edit ${esc(p.name)}">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy" decoding="async">` : ''}</div>
             <div class="pr-info" data-act="edit">
               <strong class="pr-name">${esc(p.name)}</strong>
-              <div class="pr-price">${rp(p.base_price)}${p.cost_price != null ? `<small>modal ${rp(p.cost_price)}</small>` : ''}</div>
+              <div class="pr-price">${p.discount_percent ? `<s>${rp(p.base_price)}</s> ${rp(Math.floor((p.base_price * (100 - p.discount_percent) + 50) / 100))} (-${p.discount_percent}%)` : rp(p.base_price)}${p.cost_price != null ? `<small>modal ${rp(p.cost_price)}</small>` : ''}</div>
               <div class="pr-meta">
                 ${u ? `<span class="pr-pill ${u.rp < 0 ? 'bad' : 'good'}">Untung ${untungTxt(u)}</span>` : ''}
                 <span class="pr-pill ${stokCls}">${stokTxt}</span>
@@ -470,7 +470,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       let ed = null;
 
       async function openEditor(id) {
-        ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', base_price: '', cost_price: '', is_published: false, is_featured: false },
+        ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', base_price: '', discount_percent: '', cost_price: '', is_published: false, is_featured: false },
                variants: [], images: [], removedImgs: [], removedVariantIds: [] };
         state.animNext = true; topNow();
         if (id) {
@@ -479,7 +479,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             .select('*, product_variants(*), product_images(*)').eq('id', id).single();
           if (error) { toast(errMsg(error), true); ed = null; go(state.tab); return; }
           ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '',
-                      base_price: p.base_price, cost_price: '', is_published: p.is_published, is_featured: p.is_featured };
+                      base_price: p.base_price, discount_percent: p.discount_percent || '', cost_price: '', is_published: p.is_published, is_featured: p.is_featured };
           // Modal diambil dari daftar yang sudah dimuat (loadAll), bukan query terpisah: kalau query itu gagal,
           // kolom modal kosong dan menyimpan produk akan ikut menghapus modal yang tersimpan.
           ed.form.cost_price = state.products.find((x) => x.id === id)?.cost_price ?? '';
@@ -527,6 +527,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                 ${state.cats.map((c) => `<option value="${c.id}" ${c.id === f.category_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></label>
               <label>Harga dasar / modal (Rp)<input name="cost_price" class="money" type="text" autocomplete="off" value="${fmtN(f.cost_price)}" placeholder="Opsional, hanya terlihat admin" inputmode="numeric"></label>
               <label>Harga jual (Rp)<input name="base_price" class="money" type="text" autocomplete="off" value="${fmtN(f.base_price)}" required inputmode="numeric"></label>
+              <label>Diskon (%)<input name="discount_percent" type="number" min="0" max="90" step="1" value="${esc(String(f.discount_percent))}" placeholder="0 = tanpa diskon" inputmode="numeric"></label>
             </div>
             <p class="adm-sub profit-hint" id="profit-hint" aria-live="polite"></p>
             <label>Deskripsi<textarea name="description" rows="4" placeholder="Bahan, potongan, ukuran model, dll. Satu baris = satu paragraf.">${esc(f.description)}</textarea></label>
@@ -614,10 +615,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         // Ringkasan untung langsung saat mengetik harga
         const hint = () => {
           const j = unN(form.elements.base_price.value), m = unN(form.elements.cost_price.value), el = $('#profit-hint');
-          const u = m === '' || j === '' ? null : untungOf(Math.round(+j), Math.round(+m));
+          const dc = Math.min(90, Math.max(0, Math.round(+form.elements.discount_percent.value) || 0));
+          const u = m === '' || j === '' ? null : untungOf(Math.floor((Math.round(+j) * (100 - dc) + 50) / 100), Math.round(+m));
           el.innerHTML = u ? `Untung per pcs: <b class="${u.rp < 0 ? 'adm-bad' : 'adm-good'}">${untungTxt(u)}</b>${u.rp < 0 ? ' — harga jual di bawah modal' : ''}. Pembeli hanya melihat harga jual.` : 'Isi harga dasar untuk melihat keuntungan. Pembeli hanya melihat harga jual.';
         };
-        form.elements.base_price.addEventListener('input', hint); form.elements.cost_price.addEventListener('input', hint); hint();
+        form.elements.base_price.addEventListener('input', hint); form.elements.cost_price.addEventListener('input', hint); form.elements.discount_percent.addEventListener('input', hint); hint();
         const ubah = () => { state.dirty = true; };
         form.addEventListener('input', ubah);
         form.addEventListener('change', ubah);
@@ -645,7 +647,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const f = $('#pf'); if (!f) return;
         Object.assign(ed.form, {
           name: f.elements.name.value, slug: f.elements.slug.value, category_id: f.elements.category_id.value, description: f.elements.description.value,
-          base_price: unN(f.elements.base_price.value), cost_price: unN(f.elements.cost_price.value), is_published: f.elements.is_published.checked, is_featured: f.elements.is_featured.checked,
+          base_price: unN(f.elements.base_price.value), cost_price: unN(f.elements.cost_price.value), discount_percent: f.elements.discount_percent.value, is_published: f.elements.is_published.checked, is_featured: f.elements.is_featured.checked,
         });
         ed.variants = $$('.v-row', f).map((r) => {
           const old = ed.variants[+r.dataset.i];
@@ -695,6 +697,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (modal !== null && !state.costOk) return toast(state.costMissing
           ? 'Harga dasar belum siap di database (tabel belum dibuat atau izinnya belum diberikan). Jalankan 2026-12-10_product_cost.sql dan 2026-12-10_fix_grants.sql di Supabase dulu.'
           : 'Harga dasar belum bisa disimpan karena gagal dimuat tadi. Muat ulang halaman admin, lalu coba lagi.', true);
+        const disc = Number(f.discount_percent || 0);
+        if (!Number.isInteger(disc) || disc < 0 || disc > 90) return toast('Diskon harus angka bulat 0–90.', true);
         const seen = new Set();
         for (const v of ed.variants) {
           if (!v.size || !v.color) return toast('Setiap varian harus punya ukuran dan warna.', true);
@@ -706,7 +710,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         btn.disabled = true; btn.textContent = 'Menyimpan…';
         try {
           const row = { name: f.name.trim(), slug: f.slug, category_id: f.category_id || null, description: f.description.trim() || null,
-                        base_price: price, is_published: f.is_published, is_featured: f.is_featured };
+                        base_price: price, discount_percent: disc, is_published: f.is_published, is_featured: f.is_featured };
           let id = ed.id;
           if (id) {
             const { error } = await sb.from('products').update(row).eq('id', id); if (error) throw error;

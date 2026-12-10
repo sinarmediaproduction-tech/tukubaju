@@ -5,7 +5,7 @@ import { supabase } from '../lib/supabase';
 
 const [{ data: cats }, { data: featured }] = await Promise.all([
   supabase.from('categories').select('name, slug').order('sort_order'),
-  supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name')
+  supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name, discount_percent')
     .order('is_featured', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(8),

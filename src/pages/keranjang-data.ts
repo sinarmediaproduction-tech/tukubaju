@@ -1,3 +1,4 @@
+import { afterDisc } from '../lib/format';
 import type { APIRoute } from 'astro';
 import { supabase, imageUrl } from '../lib/supabase';
 
@@ -15,7 +16,7 @@ export const GET: APIRoute = async ({ url }) => {
 
   const { data, error } = await supabase
     .from('product_variants')
-    .select('id, size, color, price, stock, products!inner(name, slug, base_price, is_published, product_images(storage_path, color, sort_order))')
+    .select('id, size, color, price, stock, products!inner(name, slug, base_price, discount_percent, is_published, product_images(storage_path, color, sort_order))')
     .in('id', ids)
     .eq('is_active', true)
     .eq('products.is_published', true);
@@ -31,7 +32,8 @@ export const GET: APIRoute = async ({ url }) => {
       name: p.name,
       color: v.color,
       size: v.size,
-      price: v.price ?? p.base_price,
+      price: afterDisc(v.price ?? p.base_price, p.discount_percent),
+      was: v.price ?? p.base_price,
       stock: v.stock,
       image: imageUrl(im?.storage_path),
     };

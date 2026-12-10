@@ -131,7 +131,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
             <div class="l-body">
               <a class="l-name" href="/produk/${esc(d.slug)}">${esc(d.name)}</a>
               <span class="l-var">${esc(d.color)} · ${esc(d.size)}</span>
-              <span class="l-price">${fmt(d.price)}${out ? '' : ' / pcs'}</span>
+              <span class="l-price">${d.was > d.price ? `<s class="was">${fmt(d.was)}</s> ` : ''}${fmt(d.price)}${out ? '' : ' / pcs'}</span>
               ${out ? '<span class="l-warn">Stok habis, tidak ikut dipesan.</span>' : ''}
             </div>
             <div class="l-side">

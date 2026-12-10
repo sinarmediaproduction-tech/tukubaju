@@ -1,13 +1,13 @@
 ---
 import Base from '../../layouts/Base.astro';
 import { supabase, supabaseConfigured, imageUrl, thumbUrl, getSettings } from '../../lib/supabase';
-import { rupiah } from '../../lib/format';
+import { rupiah, afterDisc } from '../../lib/format';
 import ProductCard from '../../components/ProductCard.astro';
 
 const { slug } = Astro.params;
 const [{ data: p, error }, s] = await Promise.all([supabase
   .from('products')
-  .select('id, name, slug, description, base_price, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)')
+  .select('id, name, slug, description, base_price, discount_percent, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)')
   .eq('slug', slug!)
   .eq('is_published', true)
   .maybeSingle(), getSettings()]);
@@ -21,7 +21,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
 const variants = (p.product_variants ?? [])
   .filter((v) => v.is_active)
-  .map((v) => ({ id: v.id, size: v.size, color: v.color, hex: v.color_hex, stock: v.stock, price: v.price ?? p.base_price }));
+  .map((v) => ({ id: v.id, size: v.size, color: v.color, hex: v.color_hex, stock: v.stock, price: afterDisc(v.price ?? p.base_price, p.discount_percent), was: v.price ?? p.base_price }));
 const images = (p.product_images ?? [])
   .sort((a, b) => a.sort_order - b.sort_order)
   .map((i) => ({ url: imageUrl(i.storage_path)!, thumb: thumbUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
@@ -31,13 +31,15 @@ const sizes = [...new Set(variants.map((v) => v.size))]
   .sort((a, b) => (SIZE_ORDER.indexOf(a) + 99) % 99 - (SIZE_ORDER.indexOf(b) + 99) % 99);
 const colors = [...new Map(variants.map((v) => [v.color, v.hex])).entries()];
 const prices = variants.map((v) => v.price);
-const minPrice = prices.length ? Math.min(...prices) : p.base_price;
+const disc = p.discount_percent ?? 0;
+const minPrice = prices.length ? Math.min(...prices) : afterDisc(p.base_price, disc);
+const minWas = variants.length ? Math.min(...variants.map((v) => v.was)) : p.base_price;
 const cat = Array.isArray(p.categories) ? p.categories[0] : p.categories;
 
 // Produk serupa (kategori sama). Kalau gagal, halaman tetap tampil tanpa bagian ini.
 let related: any[] = [];
 if (cat) {
-  const { data } = await supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name').eq('category_slug', cat.slug).neq('slug', p.slug).limit(4);
+  const { data } = await supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name, discount_percent').eq('category_slug', cat.slug).neq('slug', p.slug).limit(4);
   related = data ?? [];
 }
 const stockOf = (c: string, sz: string) => variants.find((v) => v.color === c && v.size === sz)?.stock ?? 0;
@@ -56,7 +58,7 @@ const config = {
   variants, images,
   wa: s.whatsapp_number,
   template: s.wa_message_template,
-  minPrice,
+  minPrice, minWas,
   name: p.name,
   link: Astro.url.href,
 };
@@ -108,6 +110,7 @@ const config = {
         {cat && <a class="eyebrow" href={`/katalog?kategori=${cat.slug}`}>{cat.name}</a>}
         <h1>{p.name}</h1>
         <span class="price" id="price">{rupiah(minPrice)}</span>
+        {disc > 0 && <p class="deal"><s class="was" id="was">{rupiah(minWas)}</s><b>Diskon {disc}%</b></p>}
       </div>
 
       {colors.length > 0 && (
@@ -219,9 +222,9 @@ const config = {
         const wa = $('#waBtn');
         const cartBtn = $('#cartBtn');
         cartBtn.setAttribute('aria-disabled', v && v.stock > 0 ? 'false' : 'true');
-        const setPrice = (n) => { $('#price').textContent = fmt(n); $('#barPrice').textContent = fmt(n); };
+        const setPrice = (n, w) => { if ($('#was')) $('#was').textContent = fmt(w); $('#price').textContent = fmt(n); $('#barPrice').textContent = fmt(n); };
         if (v && v.stock > 0) {
-          setPrice(v.price);
+          setPrice(v.price, v.was);
           $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
           // Kode pesanan baru tiap pilihan varian berubah; tombol yang sama ditekan lagi tidak membuat pesanan ganda
           if (state.codeFor !== v.id) { state.code = window.tkOrder.code(); state.codeFor = v.id; }
@@ -235,7 +238,7 @@ const config = {
         } else {
           const soldOut = !cfg.variants.some((x) => x.stock > 0);
           wa.textContent = soldOut ? 'Stok habis' : !state.color ? 'Pilih warna dulu' : !state.size ? 'Pilih ukuran dulu' : 'Pilih kombinasi lain';
-          setPrice(cfg.minPrice);
+          setPrice(cfg.minPrice, cfg.minWas);
           $('#stock').textContent = soldOut ? 'Stok habis.' : v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
           wa.href = '#'; wa.setAttribute('aria-disabled', 'true'); wa.setAttribute('tabindex', '-1');
         }
