@@ -87,7 +87,7 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 @media (min-width: 720px) { .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 20px; } }
 @media (min-width: 1040px) { .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 24px; } }
 
-.card { text-decoration: none; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.card { text-decoration: none; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 .card-img { position: relative; aspect-ratio: 3 / 4; border-radius: var(--radius-img); overflow: hidden; background: #ecebe5; }
 .card-img img { width: 100%; height: 100%; object-fit: cover; transition: transform .4s ease; }
 @media (hover: hover) { .card:hover .card-img img { transform: scale(1.03); } }
@@ -96,13 +96,12 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
   font-weight: 500; font-size: .86rem; line-height: 1.3;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
-.card-meta { color: var(--muted); font-size: .78rem; line-height: 1.35; }
 .card-out .card-img img { opacity: .5; }
 .badge-out {
   position: absolute; left: 6px; top: 6px; background: rgba(29,36,51,.85); color: #fff;
   font-size: .68rem; font-weight: 600; padding: 2px 8px; border-radius: 999px;
 }
-@media (min-width: 720px) { .card { gap: 8px; } .card-name { font-size: 1rem; } .card-meta { font-size: .88rem; } }
+@media (min-width: 720px) { .card { gap: 10px; } }
 
 /* Label harga berbentuk hang tag */
 .tag {

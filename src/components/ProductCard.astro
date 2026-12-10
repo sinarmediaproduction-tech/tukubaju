@@ -4,24 +4,88 @@ import { rupiah } from '../lib/format';
 
 interface Props {
   p: { slug: string; name: string; min_price: number; total_stock: number;
-       sizes: string[] | null; colors: string[] | null; cover_path: string | null };
+       sizes: string[] | null; colors: string[] | null; cover_path: string | null;
+       category_name?: string | null };
   eager?: boolean;
   prefetch?: 'viewport' | 'hover';
 }
 const { p, eager = false, prefetch = 'hover' } = Astro.props;
 const img = imageUrl(p.cover_path);
 const out = p.total_stock <= 0;
-const meta = [p.colors?.length ? `${p.colors.length} warna` : null, p.sizes?.length ? `Ukuran ${p.sizes.join(', ')}` : null]
-  .filter(Boolean).join(' · ');
+const low = !out && p.total_stock <= 5;
+
+// Urutan ukuran dari kecil ke besar, tampil maksimal 4 lalu "+n"
+const ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
+const rank = (s: string) => { const i = ORDER.indexOf(s); return i < 0 ? 99 : i; };
+const sizes = [...(p.sizes ?? [])].sort((a, b) => rank(a) - rank(b));
+const shown = sizes.slice(0, 4);
+const more = sizes.length - shown.length;
+const colors = p.colors?.length ?? 0;
 ---
 <a class:list={['card', { 'card-out': out }]} href={`/produk/${p.slug}`} data-astro-prefetch={prefetch}>
   <div class="card-img">
     {img
       ? <img src={img} alt={p.name} loading={eager ? 'eager' : 'lazy'} decoding="async" width="600" height="800" />
       : <div style="width:100%;height:100%" aria-hidden="true"></div>}
-    {out && <span class="badge-out">Stok habis</span>}
+    {out
+      ? <span class="badge-out">Stok habis</span>
+      : p.category_name && <span class="badge-cat">{p.category_name}</span>}
+    {low && <span class="badge-low">Sisa {p.total_stock}</span>}
   </div>
-  <span class="tag">{rupiah(p.min_price)}</span>
-  <span class="card-name">{p.name}</span>
-  {!out && meta && <span class="card-meta">{meta}</span>}
+  <div class="card-body">
+    <span class="card-name">{p.name}</span>
+    <span class="card-price">{rupiah(p.min_price)}</span>
+    {!out && (shown.length > 0 || colors > 0) && (
+      <span class="card-opts">
+        {shown.length > 0 && (
+          <span class="sizes" aria-label={`Ukuran ${sizes.join(', ')}`}>
+            {shown.map((s) => <span class="sz">{s}</span>)}
+            {more > 0 && <span class="sz sz-more">+{more}</span>}
+          </span>
+        )}
+        {colors > 0 && <span class="clr">{colors} warna</span>}
+      </span>
+    )}
+  </div>
 </a>
+
+<style>
+  .card-body { display: grid; gap: 4px; padding: 2px 2px 0; min-width: 0; }
+  .card-name { font-weight: 600; font-size: .9rem; line-height: 1.3; }
+  .card-price {
+    font-family: var(--font-head); font-weight: 700; font-size: 1.05rem; line-height: 1.2;
+    color: var(--indigo); letter-spacing: -.01em;
+  }
+  .card-out .card-price { color: var(--muted); }
+  .card-opts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; }
+  .sizes { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+  .sz {
+    min-width: 24px; height: 22px; padding: 0 6px; display: inline-grid; place-items: center;
+    border: 1px solid var(--line); border-radius: 6px; background: var(--surface);
+    font-size: .68rem; font-weight: 600; line-height: 1; color: var(--ink);
+  }
+  .sz-more { color: var(--muted); border-style: dashed; }
+  .clr { font-size: .72rem; color: var(--muted); white-space: nowrap; }
+
+  .badge-cat, .badge-low {
+    position: absolute; font-size: .66rem; font-weight: 600; line-height: 1; padding: 5px 9px; border-radius: 999px;
+    pointer-events: none;
+  }
+  .badge-cat { left: 8px; top: 8px; background: rgba(255,255,255,.88); color: var(--ink); backdrop-filter: blur(6px); }
+  .badge-low { left: 8px; bottom: 8px; background: #fff0c9; color: #8a5a00; }
+
+  @media (min-width: 720px) {
+    .card-body { gap: 6px; }
+    .card-name { font-size: 1rem; }
+    .card-price { font-size: 1.2rem; }
+    .sz { min-width: 28px; height: 24px; font-size: .74rem; }
+    .clr { font-size: .8rem; }
+    .badge-cat, .badge-low { font-size: .72rem; padding: 6px 11px; }
+    .badge-cat { left: 12px; top: 12px; }
+    .badge-low { left: 12px; bottom: 12px; }
+  }
+  @media (hover: hover) {
+    .card { transition: transform .25s ease; }
+    .card:hover { transform: translateY(-3px); }
+  }
+</style>
