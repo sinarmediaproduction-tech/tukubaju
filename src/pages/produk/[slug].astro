@@ -22,6 +22,8 @@ const variants = (p.product_variants ?? [])
 const images = (p.product_images ?? [])
   .sort((a, b) => a.sort_order - b.sort_order)
   .map((i) => ({ url: imageUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
+// Produk tanpa foto tetap menampilkan gambar dummy
+if (images.length === 0) images.push({ url: imageUrl(null)!, alt: p.name, color: null });
 const sizes = [...new Set(variants.map((v) => v.size))]
   .sort((a, b) => (SIZE_ORDER.indexOf(a) + 99) % 99 - (SIZE_ORDER.indexOf(b) + 99) % 99);
 const colors = [...new Map(variants.map((v) => [v.color, v.hex])).entries()];

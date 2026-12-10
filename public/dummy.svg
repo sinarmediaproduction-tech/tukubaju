@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800" viewBox="0 0 600 800">
+  <rect width="600" height="800" fill="#ecebe5"/>
+  <path d="M200 220l-90 70 40 60 50-30v260h200V320l50 30 40-60-90-70-60 30h-80z" fill="#d6d3c9"/>
+  <text x="300" y="740" text-anchor="middle" font-family="sans-serif" font-size="24" fill="#9a978c">Foto segera hadir</text>
+</svg>

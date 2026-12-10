@@ -32,8 +32,14 @@ export const supabase = createClient(
   { auth: { persistSession: false } }
 );
 
+/** Ganti ke false kalau foto produk asli sudah diupload ke Supabase Storage */
+export const USE_DUMMY_IMAGES = true;
+export const DUMMY_IMG = '/dummy.svg';
+
 export const imageUrl = (path?: string | null) =>
-  path ? supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl : null;
+  USE_DUMMY_IMAGES || !path
+    ? DUMMY_IMG
+    : supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
 
 export type Settings = {
   store_name: string;
