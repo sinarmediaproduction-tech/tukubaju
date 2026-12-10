@@ -134,7 +134,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <button class="chip" data-tab="kategori">Kategori</button>
               <button class="chip" data-tab="pengaturan">Pengaturan</button>
             </nav>
-            <span class="adm-right"><a href="/" target="_blank" rel="noopener">Lihat situs</a><button class="chip" id="logout">Keluar</button></span>
+            <span class="adm-right"><a href="/">← Kembali ke beranda</a><button class="chip" id="logout">Keluar</button></span>
           </div></header>
           <main class="adm-wrap" id="view"></main>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
