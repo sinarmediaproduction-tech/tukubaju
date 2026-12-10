@@ -1,4 +1,5 @@
 import { defineMiddleware } from 'astro:middleware';
+import { getCacheVersion } from './lib/cachever';
 
 // Cache halaman publik di edge Cloudflare (Cache API) supaya pengunjung berikutnya
 // tidak memicu query ke Supabase lagi. Header Cache-Control "s-maxage" dari tiap halaman
@@ -18,6 +19,8 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
 
   // Kunci cache: parameter diurutkan & parameter pelacak dibuang
   const key = new URL(url.origin + url.pathname);
+  // Versi cache: dinaikkan oleh /api/purge saat admin menyimpan perubahan
+  key.searchParams.set('_v', await getCacheVersion(cache, url.origin));
   [...url.searchParams.entries()]
     .filter(([k]) => !IGNORED.test(k))
     .sort(([a], [b]) => a.localeCompare(b))

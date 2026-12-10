@@ -16,7 +16,7 @@ if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, c
 if (!p) return Astro.rewrite('/404');
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
 // max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
-Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
+Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
 
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
 const variants = (p.product_variants ?? [])

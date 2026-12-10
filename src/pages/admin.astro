@@ -82,6 +82,40 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
       const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
       const imgUrl = (p) => sb.storage.from('product-images').getPublicUrl(p).data.publicUrl;
+
+      // Setiap perubahan data (produk, varian, foto, kategori, stok, pesanan) memicu pembersihan cache halaman
+      // publik, supaya beranda/katalog langsung menampilkan harga & stok terbaru. Di-debounce agar
+      // simpan bertahap (produk -> varian -> foto) hanya memicu satu kali, setelah langkah terakhir selesai.
+      let purgeTimer;
+      const schedulePurge = () => { clearTimeout(purgeTimer); purgeTimer = setTimeout(purgeCache, 2000); };
+      async function purgeCache() {
+        try {
+          const { data: { session } } = await sb.auth.getSession();
+          if (!session) return;
+          await fetch('/api/purge', { method: 'POST', headers: { authorization: 'Bearer ' + session.access_token }, keepalive: true });
+        } catch {}
+      }
+      const origFrom = sb.from.bind(sb);
+      sb.from = (table) => {
+        const q = origFrom(table);
+        ['insert', 'update', 'upsert', 'delete'].forEach((m) => {
+          const f = q[m].bind(q);
+          q[m] = (...a) => {
+            const b = f(...a);
+            const t = b.then.bind(b);
+            b.then = (ok, fail) => t((r) => { schedulePurge(); return ok ? ok(r) : r; }, fail);
+            return b;
+          };
+        });
+        return q;
+      };
+      const origRpc = sb.rpc.bind(sb);
+      sb.rpc = (...a) => {
+        const b = origRpc(...a);
+        const t = b.then.bind(b);
+        b.then = (ok, fail) => t((r) => { schedulePurge(); return ok ? ok(r) : r; }, fail);
+        return b;
+      };
       const state = { user: null, cats: [], products: [], tab: 'produk' };
 
       // Kerangka pemuatan: bentuknya mirip isi sebenarnya, jadi tidak ada loncatan layout saat data datang

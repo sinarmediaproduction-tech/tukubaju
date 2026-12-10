@@ -41,7 +41,7 @@ const activeCat = cats?.find((c) => c.slug === kategori);
 const filtered = Boolean(q || ukuran || kategori);
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
 // max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
-Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=300');
+Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
 ---
 <Base title={activeCat ? activeCat.name : 'Katalog'}>
   <div class="wrap head">
