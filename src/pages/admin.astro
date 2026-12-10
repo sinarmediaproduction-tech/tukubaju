@@ -53,6 +53,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       }
       function errMsg(e) {
         const m = e?.message || String(e);
+        const pt = m.match(/permission denied for (?:table|view) (\w+)/i);
+        if (pt && /^(orders|order_items|product_costs)$/.test(pt[1])) return `Izin tabel ${pt[1]} belum diberikan ke admin. Jalankan supabase/migrations/2026-12-10_fix_grants.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.`;
         if (/permission denied|row-level security/i.test(m)) return 'Izin ditolak. Pastikan supabase/admin.sql sudah dijalankan dan akun ini terdaftar sebagai admin. (' + m + ')';
         if (/schema cache|does not exist|Could not find the (function|table)/i.test(m) && /order/i.test(m)) return 'Fitur pesanan belum aktif di database. Jalankan supabase/migrations/2026-12-10_orders.sql di Supabase > SQL Editor.';
         if (/duplicate key/i.test(m)) return 'Data dobel: slug produk atau kombinasi ukuran/warna sudah ada.';
@@ -125,7 +127,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         state.cats = c.data ?? []; state.products = p.data ?? [];
         // Tabel modal belum dibuat (migrasi belum dijalankan): panel tetap jalan, modal dianggap kosong
         state.costOk = !k.error;
-        state.costMissing = Boolean(k.error) && /does not exist|schema cache|Could not find/i.test(k.error.message || '');
+        state.costMissing = Boolean(k.error) && /does not exist|schema cache|Could not find|permission denied/i.test(k.error.message || '');
         const cost = new Map((k.data ?? []).map((x) => [x.product_id, x.cost_price]));
         state.products.forEach((x) => { x.cost_price = cost.get(x.id) ?? null; });
       }
@@ -637,7 +639,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const modal = f.cost_price === '' ? null : Math.round(+f.cost_price);
         if (modal !== null && !(modal >= 0)) return toast('Harga dasar tidak valid.', true);
         if (modal !== null && !state.costOk) return toast(state.costMissing
-          ? 'Tabel harga dasar belum dibuat. Jalankan migrasi 2026-12-10_product_cost.sql di Supabase dulu.'
+          ? 'Harga dasar belum siap di database (tabel belum dibuat atau izinnya belum diberikan). Jalankan 2026-12-10_product_cost.sql dan 2026-12-10_fix_grants.sql di Supabase dulu.'
           : 'Harga dasar belum bisa disimpan karena gagal dimuat tadi. Muat ulang halaman admin, lalu coba lagi.', true);
         const seen = new Set();
         for (const v of ed.variants) {

@@ -440,3 +440,10 @@ create or replace trigger product_costs_updated_at before update on public.produ
 -- 10. MODAL DI PESANAN (untuk untung per pesanan; lihat migrations/2026-12-10_order_profit.sql)
 -- ---------------------------------------------------------------------
 alter table public.order_items add column if not exists cost_price integer check (cost_price >= 0);
+
+-- ---------------------------------------------------------------------
+-- 11. IZIN TABEL untuk panel admin (lihat migrations/2026-12-10_fix_grants.sql)
+--     Tanpa ini: "permission denied for table orders". RLS tetap membatasi ke admin.
+-- ---------------------------------------------------------------------
+grant select, update, delete on public.orders, public.order_items to authenticated;
+grant select, insert, update, delete on public.product_costs to authenticated;

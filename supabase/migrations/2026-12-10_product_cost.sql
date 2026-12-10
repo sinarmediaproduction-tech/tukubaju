@@ -26,3 +26,6 @@ create policy product_costs_admin_delete on public.product_costs
 
 create or replace trigger product_costs_updated_at before update on public.product_costs
   for each row execute function public.set_updated_at();
+
+-- Izin tabel untuk panel admin (RLS di atas tetap membatasi ke akun admin saja)
+grant select, insert, update, delete on public.product_costs to authenticated;

@@ -137,3 +137,7 @@ begin
 end $$;
 revoke all on function public.set_order_status(uuid, text) from public, anon;
 grant execute on function public.set_order_status(uuid, text) to authenticated;
+
+-- Izin tabel untuk panel admin (tanpa ini tab Pesanan: "permission denied for table orders").
+-- Pembeli (anon) tidak diberi izin; pesanan dibuat lewat fungsi create_order.
+grant select, update, delete on public.orders, public.order_items to authenticated;
