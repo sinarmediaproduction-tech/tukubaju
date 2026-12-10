@@ -1,6 +1,7 @@
 -- =====================================================================
 -- KATALOG BAJU — Skema Supabase (Tahap 1)
--- Jalankan sekali di Supabase SQL Editor.
+-- Jalankan di Supabase SQL Editor. Aman diulang: tabel & data yang ada tidak dihapus,
+-- fungsi, policy, trigger, dan view diperbarui ke versi terbaru.
 -- Dirancang supaya nanti bisa naik jadi toko online tanpa migrasi besar.
 -- =====================================================================
 
@@ -115,6 +116,25 @@ create or replace trigger variants_updated_at       before update on public.prod
   for each row execute function public.set_updated_at();
 create or replace trigger store_settings_updated_at before update on public.store_settings
   for each row execute function public.set_updated_at();
+
+-- Ubah stok sebagai SELISIH (+/-) secara atomik. Dipakai tab Stok di panel admin:
+-- dua admin yang menekan tombol bersamaan tidak saling menimpa, dan stok tidak
+-- pernah di bawah 0. Berjalan dengan hak pemanggil (security invoker), jadi RLS
+-- tetap berlaku: hanya admin yang bisa mengubah. Mengembalikan stok terbaru
+-- (NULL kalau varian tidak ditemukan atau tidak boleh diubah).
+create or replace function public.adjust_stock(p_variant uuid, p_delta integer)
+returns integer
+language sql
+security invoker
+set search_path = ''
+as $$
+  update public.product_variants
+     set stock = greatest(0, least(99999, stock + greatest(-99999, least(99999, p_delta))))
+   where id = p_variant
+  returning stock;
+$$;
+revoke all on function public.adjust_stock(uuid, integer) from public, anon;
+grant execute on function public.adjust_stock(uuid, integer) to authenticated;
 
 -- ---------------------------------------------------------------------
 -- 4. VIEW KATALOG (untuk grid & filter; ikut RLS tabel asalnya)

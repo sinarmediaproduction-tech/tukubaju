@@ -339,13 +339,28 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           $('#st-stats').innerHTML = statsHtml();
           $('#st-chips').innerHTML = chipsHtml();
         };
+        // Kirim SELISIH stok (bukan angka mutlak) lewat fungsi adjust_stock, satu permintaan per varian
+        // pada satu waktu. Hasilnya adalah stok terbaru di database, jadi perubahan admin lain ikut terlihat.
         const push = async (v) => {
           clearTimeout(v._t);
-          const target = v.stock, seq = (v._seq = (v._seq || 0) + 1);
-          const { error } = await sb.from('product_variants').update({ stock: target }).eq('id', v.id);
-          if (seq !== v._seq) return; // ada perubahan yang lebih baru, biarkan itu yang menentukan
-          if (error) { v.stock = v._saved; paint(v.id); return toast(errMsg(error), true); }
-          v._saved = target; paint(v.id);
+          if (v._busy) { v._again = true; return; }
+          v._busy = true;
+          try {
+            const target = v.stock, delta = target - v._saved;
+            if (delta !== 0) {
+              let { data, error } = await sb.rpc('adjust_stock', { p_variant: v.id, p_delta: delta });
+              if (error && error.code === 'PGRST202') { // fungsi belum dibuat di database: pakai cara lama
+                const r = await sb.from('product_variants').update({ stock: target }).eq('id', v.id).select('stock').maybeSingle();
+                data = r.data ? r.data.stock : null; error = r.error;
+              }
+              if (error) throw error;
+              if (data == null) throw new Error('Varian tidak ditemukan atau izin ditolak.');
+              v.stock += data - target; // ketukan baru selagi menyimpan tetap terhitung
+              v._saved = data;
+            }
+          } catch (e) { v.stock = v._saved; toast(errMsg(e), true); }
+          finally { v._busy = false; paint(v.id); }
+          if (v._again) { v._again = false; push(v); }
         };
         const setStock = (v, n, now) => {
           v.stock = Math.max(0, Math.min(99999, Math.round(+n) || 0));
