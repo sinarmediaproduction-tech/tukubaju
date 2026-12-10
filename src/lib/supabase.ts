@@ -57,7 +57,23 @@ export type Settings = {
   whatsapp_number: string;
   wa_message_template: string;
   instagram_url: string | null;
+  cod_enabled: boolean;
+  transfer_enabled: boolean;
+  bank_accounts: BankAccount[];
+  payment_note: string | null;
 };
+export type BankAccount = { bank: string; number: string; holder: string };
+
+/** Rapikan daftar rekening dari database (jsonb): buang yang kosong, batasi panjang & jumlah */
+const cleanBanks = (v: unknown): BankAccount[] =>
+  (Array.isArray(v) ? v : [])
+    .map((b: any) => ({
+      bank: String(b?.bank ?? '').trim().slice(0, 40),
+      number: String(b?.number ?? '').trim().slice(0, 40),
+      holder: String(b?.holder ?? '').trim().slice(0, 60),
+    }))
+    .filter((b) => b.bank && b.number)
+    .slice(0, 5);
 
 /** Ubah 0812…, +62 812…, 62-812… menjadi 62812… (format wa.me) */
 export const normalizeWa = (n: string) => {
@@ -71,6 +87,9 @@ const SETTINGS_TTL = 180_000;
 let settingsCache: { at: number; value: Settings } | null = null;
 let settingsInflight: Promise<Settings> | null = null;
 
+/** Dipanggil setelah admin menyimpan, supaya pengaturan baru langsung terbaca (di instance Worker ini) */
+export const clearSettingsCache = () => { settingsCache = null; };
+
 export function getSettings(): Promise<Settings> {
   if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL) return Promise.resolve(settingsCache.value);
   settingsInflight ??= loadSettings().finally(() => { settingsInflight = null; });
@@ -80,7 +99,15 @@ export function getSettings(): Promise<Settings> {
 async function loadSettings(): Promise<Settings> {
   const { data } = await supabase.from('store_settings').select('*').eq('id', 1).single();
   if (data) {
-    const value = { ...data, whatsapp_number: normalizeWa(data.whatsapp_number) } as Settings;
+    // Kolom pembayaran baru bisa belum ada kalau migrasi 2026-12-12_payment.sql belum dijalankan
+    const value = {
+      ...data,
+      whatsapp_number: normalizeWa(data.whatsapp_number),
+      cod_enabled: data.cod_enabled ?? true,
+      transfer_enabled: data.transfer_enabled ?? false,
+      bank_accounts: cleanBanks(data.bank_accounts),
+      payment_note: data.payment_note ?? null,
+    } as Settings;
     settingsCache = { at: Date.now(), value };
     return value;
   }
@@ -90,5 +117,9 @@ async function loadSettings(): Promise<Settings> {
     whatsapp_number: '628xxxxxxxxxx',
     wa_message_template: 'Halo kak, saya mau pesan:\n\n*{produk}*\nWarna: {warna}\nUkuran: {ukuran}\nHarga: {harga}\n\nLink produk:\n{link}\n\nMohon dicek ketersediaannya ya. Terima kasih!',
     instagram_url: null,
+    cod_enabled: true,
+    transfer_enabled: false,
+    bank_accounts: [],
+    payment_note: null,
   };
 }

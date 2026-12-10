@@ -22,12 +22,18 @@ export const POST: APIRoute = async ({ request }) => {
     .map((i: any) => ({ v: i.v, q: Math.min(i.q, 20) }));
   if (!clean.length) return reply(400, { error: 'data' });
 
-  const { error } = await supabase.rpc('create_order', {
+  const args = {
     p_code: code,
     p_items: clean,
     p_note: typeof body.note === 'string' ? body.note.slice(0, 300) : null,
     p_source: body.source === 'keranjang' ? 'keranjang' : 'produk',
-  });
+  };
+  const payment = body.payment === 'cod' || body.payment === 'transfer' ? body.payment : null;
+  let { error } = await supabase.rpc('create_order', { ...args, p_payment: payment });
+  // Migrasi pembayaran belum dijalankan (fungsi 5 parameter belum ada): catat tanpa metode pembayaran
+  if (error && payment && /p_payment|schema cache|Could not find the function/i.test(error.message ?? '')) {
+    ({ error } = await supabase.rpc('create_order', args));
+  }
   if (error) return reply(503, { error: 'gagal' });
   return reply(200, { ok: true });
 };

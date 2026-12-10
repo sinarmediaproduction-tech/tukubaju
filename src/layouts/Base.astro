@@ -91,12 +91,12 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
             return 'TK-' + [...b].map((x) => ABC[x & 31]).join('');
           },
           // items: [{v: id varian, q: jumlah}]. Gagal diam-diam: pesan WhatsApp tetap jalan.
-          send(code, items, source, note) {
+          send(code, items, source, note, payment) {
             try {
               fetch('/pesan', {
                 method: 'POST', keepalive: true,
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ code, items, source, note: note || undefined }),
+                body: JSON.stringify({ code, items, source, note: note || undefined, payment: payment || undefined }),
               }).catch(() => {});
             } catch {}
           },

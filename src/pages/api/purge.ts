@@ -1,6 +1,6 @@
 import type { APIRoute } from 'astro';
 import { createClient } from '@supabase/supabase-js';
-import { publicConfig } from '../../lib/supabase';
+import { publicConfig, clearSettingsCache } from '../../lib/supabase';
 import { bumpCacheVersion } from '../../lib/cachever';
 
 export const prerender = false;
@@ -23,6 +23,7 @@ export const POST: APIRoute = async ({ request }) => {
   const { data: adm } = await sb.from('admins').select('user_id').eq('user_id', u.user.id).maybeSingle();
   if (!adm) return reply(403, { error: 'bukan admin' });
 
+  clearSettingsCache();
   const cache: Cache | undefined = (globalThis as any).caches?.default;
   if (!cache) return reply(200, { ok: true, purged: false }); // mis. *.workers.dev: memang tidak ada cache edge
   const version = await bumpCacheVersion(cache, new URL(request.url).origin);

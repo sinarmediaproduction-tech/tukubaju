@@ -3,11 +3,18 @@ import Base from '../layouts/Base.astro';
 import { getSettings } from '../lib/supabase';
 
 const s = await getSettings();
+// Metode pembayaran yang ditawarkan di checkout (diatur admin di Pengaturan)
+const pay = {
+  cod: s.cod_enabled,
+  transfer: s.transfer_enabled && s.bank_accounts.length > 0,
+  banks: s.bank_accounts,
+  note: s.payment_note,
+};
 // Isi keranjang ada di HP pembeli; halaman ini hanya kerangka, jadi aman di-cache sebentar
 Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 ---
 <Base title="Keranjang">
-  <div class="wrap cart" id="cart" data-wa={s.whatsapp_number}>
+  <div class="wrap cart" id="cart" data-wa={s.whatsapp_number} data-pay={JSON.stringify(pay)}>
     <div class="head">
       <h1>Keranjang <span class="count" id="count"></span></h1>
       <button type="button" class="linkbtn" id="clearBtn" hidden>Kosongkan</button>
@@ -31,8 +38,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
             placeholder="Nama penerima, jalan, RT/RW, kelurahan, kecamatan, kota, kode pos"></textarea>
           <p class="addr-err" id="addrErr" role="alert" hidden>Isi alamat pengiriman dulu ya, supaya pesananmu bisa diproses.</p>
         </div>
+        <fieldset class="pay" id="payBox" hidden>
+          <legend>Metode pembayaran</legend>
+          <div class="pay-opts" id="payOpts"></div>
+          <div class="pay-info" id="payInfo" aria-live="polite"></div>
+        </fieldset>
         <a class="btn btn-wa" id="orderBtn" href="#" target="_blank" rel="noopener">Pesan semua via WhatsApp</a>
-        <p class="sum-note">Keranjang hanya merangkum pilihanmu. Pesanan baru jadi setelah dikonfirmasi lewat chat WhatsApp.</p>
+        <p class="sum-note">Keranjang hanya merangkum pilihanmu. Pesanan baru jadi setelah dikonfirmasi lewat chat WhatsApp, jadi jangan transfer sebelum admin mengonfirmasi.</p>
       </aside>
     </div>
 
@@ -63,6 +75,43 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       const fmt = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n);
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const wa = root.dataset.wa;
+
+      // ---- Metode pembayaran (diatur admin di Pengaturan) ----
+      let pay = { cod: false, transfer: false, banks: [], note: '' };
+      try { pay = { ...pay, ...JSON.parse(root.dataset.pay || '{}') }; } catch {}
+      const PAY_KEY = 'tk-pay-v1';
+      const PAY_LABEL = { cod: 'Bayar di tempat (COD)', transfer: 'Transfer bank' };
+      const payAvail = ['cod', 'transfer'].filter((k) => pay[k]);
+      let payment = null;
+      if (payAvail.length) {
+        let saved = null;
+        try { saved = localStorage.getItem(PAY_KEY); } catch {}
+        payment = payAvail.includes(saved) ? saved : payAvail[0];
+      }
+      function drawPay() {
+        const box = $('payBox');
+        box.hidden = payAvail.length === 0;
+        if (!payAvail.length) return;
+        $('payOpts').innerHTML = payAvail.map((k) => `
+          <label class="pay-opt${payment === k ? ' on' : ''}">
+            <input type="radio" name="payment" value="${k}" ${payment === k ? 'checked' : ''}>
+            <span class="pay-t"><strong>${PAY_LABEL[k]}</strong>
+              <small>${k === 'cod' ? 'Bayar tunai saat pesanan sampai.' : 'Transfer ke rekening toko, lalu kirim bukti lewat WhatsApp.'}</small></span>
+          </label>`).join('');
+        let info = '';
+        if (payment === 'transfer') {
+          info = `<ul class="banks">${pay.banks.map((b, n) => `
+            <li><div class="b-main"><span class="b-name">${esc(b.bank)}</span>
+              <span class="b-no">${esc(b.number)}</span>
+              ${b.holder ? `<span class="b-holder">a.n. ${esc(b.holder)}</span>` : ''}</div>
+              <button type="button" class="b-copy" data-copy="${n}">Salin</button></li>`).join('')}</ul>
+            <p class="pay-hint">Transfer sesuai total setelah admin mengonfirmasi stok dan ongkir lewat WhatsApp, lalu kirim bukti transfer di chat yang sama.</p>`;
+        } else if (payment === 'cod') {
+          info = '<p class="pay-hint">Siapkan uang pas saat kurir tiba. Ongkir dikonfirmasi admin lewat WhatsApp.</p>';
+        }
+        if (pay.note) info += `<p class="pay-note">${esc(pay.note)}</p>`;
+        $('payInfo').innerHTML = info;
+      }
 
       const ADDR_KEY = 'tk-addr-v1', ADDR_MIN = 10;
       const addrEl = $('addr');
@@ -151,6 +200,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         $('count').textContent = pcs ? `· ${pcs} barang` : '';
         $('sumLabel').textContent = `Total (${pcs} barang)`;
         $('sumTotal').textContent = fmt(total);
+        drawPay();
         setOrderLink();
       }
 
@@ -161,7 +211,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
           const body = orderable.map((r, n) =>
             `${n + 1}. *${r.name}*\n   Warna: ${r.color} | Ukuran: ${r.size} | ${r.q} pcs\n   ${fmt(r.price)} x ${r.q} = ${fmt(r.price * r.q)}\n   ${location.origin}/produk/${r.slug}`).join('\n\n');
           const a = addr();
-          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nAlamat pengiriman:\n${a}\n\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
+          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nAlamat pengiriman:\n${a}\n${payment ? `\nMetode pembayaran: ${PAY_LABEL[payment]}\n` : ''}\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
           btn.href = `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
           btn.setAttribute('aria-disabled', 'false'); btn.removeAttribute('tabindex');
         } else {
@@ -173,6 +223,22 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         try { localStorage.setItem(ADDR_KEY, addrEl.value); } catch {}
         if (addr().length >= ADDR_MIN) { $('addrErr').hidden = true; addrEl.removeAttribute('aria-invalid'); }
         setOrderLink();
+      });
+
+      on($('payBox'), 'change', (e) => {
+        if (e.target.name !== 'payment') return;
+        payment = e.target.value;
+        try { localStorage.setItem(PAY_KEY, payment); } catch {}
+        drawPay(); setOrderLink();
+        root.querySelector('input[name="payment"]:checked')?.focus();
+      });
+      on($('payBox'), 'click', async (e) => {
+        const b = e.target.closest('[data-copy]');
+        if (!b) return;
+        const no = (pay.banks[+b.dataset.copy] || {}).number || '';
+        try { await navigator.clipboard.writeText(no.replace(/[^\d]/g, '') || no); b.textContent = 'Tersalin'; }
+        catch { b.textContent = 'Salin manual'; }
+        setTimeout(() => { b.textContent = 'Salin'; }, 1800);
       });
 
       on($('lines'), 'click', (e) => {
@@ -197,7 +263,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
           return;
         }
         // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi)
-        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', addr());
+        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', addr(), payment);
         // Pesanan berikutnya memakai kode baru (ditunda agar tautan yang sedang dibuka tidak berubah)
         setTimeout(() => { orderCode = window.tkOrder.code(); setOrderLink(); }, 1500);
       });
@@ -267,6 +333,25 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .addr textarea:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.15); }
   .cart .addr textarea[aria-invalid="true"] { border-color: #a3361f; }
   .cart .addr-err { margin: 0; color: #a3361f; font-size: .8rem; font-weight: 500; }
+  .cart .pay { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
+  .cart .pay legend { font-weight: 600; font-size: .88rem; padding: 0; margin-bottom: 6px; }
+  .cart .pay-opts { display: grid; gap: 8px; }
+  .cart .pay-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
+  .cart .pay-opt.on { border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.12); }
+  .cart .pay-opt input { margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--indigo); flex: none; }
+  .cart .pay-t { display: grid; gap: 2px; min-width: 0; }
+  .cart .pay-t strong { font-size: .92rem; }
+  .cart .pay-t small { color: var(--muted); font-size: .78rem; line-height: 1.35; }
+  .cart .pay-info { display: grid; gap: 8px; }
+  .cart .banks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+  .cart .banks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(46,63,115,.06); }
+  .cart .b-main { display: grid; gap: 1px; min-width: 0; }
+  .cart .b-name { font-weight: 700; font-size: .84rem; }
+  .cart .b-no { font-family: var(--font-head); font-size: 1.05rem; letter-spacing: .03em; word-break: break-all; }
+  .cart .b-holder { color: var(--muted); font-size: .78rem; }
+  .cart .b-copy { flex: none; border: 1px solid var(--indigo); background: #fff; color: var(--indigo); border-radius: 999px; padding: 6px 14px; font: 600 .78rem var(--font-body); cursor: pointer; min-height: 34px; }
+  .cart .pay-hint, .cart .pay-note { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+  .cart .pay-note { white-space: pre-line; color: var(--ink); }
   .cart .sum-note { margin: 0; color: var(--muted); font-size: .74rem; line-height: 1.45; }
 
   .cart .empty-box { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 48px 0 56px; color: var(--muted); }
