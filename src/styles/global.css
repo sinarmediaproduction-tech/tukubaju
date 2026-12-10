@@ -86,3 +86,11 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 
 .setup-note { margin-top: 20px; padding: 14px 18px; border-radius: 12px; background: #fff4d6; border: 1px solid #ecd28a; }
 .setup-note code { font-size: .9em; background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; }
+
+/* Kenyamanan: target sentuh, umpan balik, header HP */
+.chip { min-height: 40px; display: inline-flex; align-items: center; justify-content: center; }
+.chip:not(:disabled):hover { border-color: var(--ink); }
+.btn:hover { filter: brightness(1.12); }
+.site-nav a { padding: 10px 0; }
+.site-nav a[aria-current="page"] { box-shadow: inset 0 -2px var(--ink); }
+@media (max-width: 460px) { .site-nav { gap: 12px; font-size: .88rem; } .brand { font-size: 1.05rem; } }

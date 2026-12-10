@@ -46,6 +46,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
         <option value="murah" selected={urut === 'murah'}>Harga terendah</option>
         <option value="mahal" selected={urut === 'mahal'}>Harga tertinggi</option>
       </select>
+      <button type="submit" class="chip">Cari</button>
     </form>
   </div>
 
@@ -67,7 +68,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 
   <section class="wrap">
     {products && products.length > 0
-      ? <><p class="count">{products.length} produk</p><div class="grid">{products.map((p) => <ProductCard p={p} />)}</div></>
+      ? <><p class="count">{products.length} produk {(q || ukuran || kategori) && <a href="/katalog">Hapus filter</a>}</p><div class="grid">{products.map((p) => <ProductCard p={p} />)}</div></>
       : <p class="empty">Tidak ada baju yang cocok dengan filter ini. <a href="/katalog">Hapus semua filter</a></p>}
   </section>
 </Base>
@@ -84,5 +85,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   .filters { display: grid; gap: 10px; padding-bottom: 28px; }
   .filters .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
   .filters .chip { white-space: nowrap; }
+  .search { flex-wrap: wrap; }
+  @media (max-width: 520px) { .search input { flex-basis: 100%; } .search select { flex: 1; } }
+  .count a { margin-left: 10px; }
   .count { color: var(--muted); font-size: .9rem; margin: 0 0 14px; }
 </style>

@@ -128,7 +128,9 @@ const config = {
             .replaceAll('{warna}', () => v.color).replaceAll('{link}', () => cfg.link);
           wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
+          wa.textContent = 'Pesan lewat WhatsApp';
         } else {
+          wa.textContent = !cfg.variants.some((x) => x.stock > 0) ? 'Stok habis' : !state.color ? 'Pilih warna dulu' : !state.size ? 'Pilih ukuran dulu' : 'Pilih kombinasi lain';
           $('#price').textContent = fmt(cfg.minPrice);
           const soldOut = !cfg.variants.some((x) => x.stock > 0);
           $('#stock').textContent = soldOut ? 'Stok habis.' : v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';

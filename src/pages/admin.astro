@@ -67,10 +67,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               : `<form id="lf" class="adm-form">
                    <label>Email<input type="email" name="email" required autocomplete="username"></label>
                    <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+                   <label class="adm-show"><input type="checkbox" id="showpw"> Tampilkan password</label>
                    <button class="btn" type="submit">Masuk</button>
                  </form>`}
           </div>`;
         $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); renderLogin(); });
+        $('#showpw')?.addEventListener('change', (e) => { $('[name=password]').type = e.target.checked ? 'text' : 'password'; });
         $('#lf')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const f = new FormData(e.target);
@@ -116,11 +118,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           </div></header>
           <main class="adm-wrap" id="view"></main>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
-        $('#logout').addEventListener('click', async () => { await sb.auth.signOut(); renderLogin(); });
+        $('#logout').addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); renderLogin(); });
         go(state.tab);
       }
 
+      window.addEventListener('beforeunload', (e) => { if (state.dirty) e.preventDefault(); });
+      const bolehTinggalkan = () => !state.dirty || confirm('Perubahan belum disimpan. Tinggalkan halaman ini?');
+
       function go(tab) {
+        if (!bolehTinggalkan()) return;
+        state.dirty = false;
         state.tab = tab;
         $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
         ({ produk: renderProducts, kategori: renderCats, pengaturan: renderSettings })[tab]();
@@ -144,7 +151,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('#view').innerHTML = `
           <div class="adm-top"><h2>Produk <span class="adm-sub">(${state.products.length})</span></h2>
             <button class="btn" id="new">+ Produk baru</button></div>
+          <input id="cari" class="adm-search" type="search" placeholder="Cari produk" aria-label="Cari produk" value="${esc(state.q || '')}">
           <div class="adm-list">${rows || '<p class="empty">Belum ada produk. Klik “Produk baru”.</p>'}</div>`;
+        const saring = () => {
+          state.q = $('#cari').value;
+          const q = state.q.trim().toLowerCase();
+          $$('.adm-list .adm-row').forEach((r) => (r.style.display = $('strong', r).textContent.toLowerCase().includes(q) ? '' : 'none'));
+        };
+        $('#cari').oninput = saring; saring();
         $('#new').onclick = () => openEditor(null);
         $('.adm-list').onclick = async (e) => {
           const b = e.target.closest('[data-act]'); if (!b) return;
@@ -305,6 +319,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           renderImages();
         };
 
+        const ubah = () => { state.dirty = true; };
+        form.addEventListener('input', ubah);
+        form.addEventListener('change', ubah);
+        form.addEventListener('click', (e) => { if (e.target.closest('#v-add,#g-make,[data-rm],[data-mv],[data-rmi]')) ubah(); });
         form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
       }
 
@@ -432,7 +450,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             }
           }
 
-          toast('Tersimpan');
+          toast('Tersimpan'); state.dirty = false;
           await loadAll(); go('produk');
         } catch (e) {
           toast(errMsg(e), true);
@@ -568,6 +586,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .i-btns { display: flex; gap: 4px; }
   .i-btns .chip { padding: 4px 10px; }
   .i-cover { position: absolute; top: 8px; left: 8px; background: var(--tag); font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .adm-search { width: 100%; min-height: 44px; margin-bottom: 12px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; font: inherit; background: #fff; }
+  .adm-form label.adm-show { display: flex; align-items: center; gap: 8px; font-weight: 500; }
+  .adm-form .adm-show input { width: auto; min-height: 0; }
   .adm-file { justify-self: start; }
   .adm-save { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(transparent, var(--surface) 40%); }
   .adm-inline { grid-auto-flow: column; grid-template-columns: 1fr auto auto; margin-bottom: 14px; align-items: center; }
