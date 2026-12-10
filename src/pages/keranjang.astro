@@ -25,6 +25,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       <aside class="summary" id="summary" aria-label="Ringkasan pesanan">
         <h2 class="sum-title">Ringkasan</h2>
         <div class="sum-row"><span id="sumLabel">Total</span><strong id="sumTotal">Rp0</strong></div>
+        <div class="addr">
+          <label for="addr">Alamat pengiriman</label>
+          <textarea id="addr" name="address" rows="3" maxlength="300" autocomplete="street-address" enterkeyhint="done"
+            placeholder="Nama penerima, jalan, RT/RW, kelurahan, kecamatan, kota, kode pos"></textarea>
+          <p class="addr-err" id="addrErr" role="alert" hidden>Isi alamat pengiriman dulu ya, supaya pesananmu bisa diproses.</p>
+        </div>
         <a class="btn btn-wa" id="orderBtn" href="#" target="_blank" rel="noopener">Pesan semua via WhatsApp</a>
         <p class="sum-note">Keranjang hanya merangkum pilihanmu. Pesanan baru jadi setelah dikonfirmasi lewat chat WhatsApp.</p>
       </aside>
@@ -57,6 +63,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       const fmt = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n);
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const wa = root.dataset.wa;
+
+      const ADDR_KEY = 'tk-addr-v1', ADDR_MIN = 10;
+      const addrEl = $('addr');
+      try { addrEl.value = (localStorage.getItem(ADDR_KEY) || '').slice(0, 300); } catch {}  // ingat alamat terakhir
+      const addr = () => addrEl.value.trim().replace(/\n{3,}/g, '\n\n');
+      let orderable = [], total = 0;
+      let orderCode = window.tkOrder.code();
 
       let info = new Map();   // id varian -> data terbaru dari server
       let notices = [];
@@ -105,8 +118,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         $('layout').hidden = items.length === 0;
         if (!items.length) return;
 
-        let total = 0, pcs = 0;
-        const orderable = [];
+        let pcs = 0;
+        total = 0; orderable = [];
         $('lines').innerHTML = (notices.length ? `<li class="notice" role="status">${notices.map(esc).join('<br>')}</li>` : '') + items.map((i) => {
           const d = info.get(i.v);
           if (!d) return '';
@@ -138,17 +151,29 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         $('count').textContent = pcs ? `· ${pcs} barang` : '';
         $('sumLabel').textContent = `Total (${pcs} barang)`;
         $('sumTotal').textContent = fmt(total);
+        setOrderLink();
+      }
+
+      // Tautan WhatsApp disusun ulang tiap isi keranjang atau alamat berubah
+      function setOrderLink() {
         const btn = $('orderBtn');
         if (orderable.length) {
           const body = orderable.map((r, n) =>
             `${n + 1}. *${r.name}*\n   Warna: ${r.color} | Ukuran: ${r.size} | ${r.q} pcs\n   ${fmt(r.price)} x ${r.q} = ${fmt(r.price * r.q)}\n   ${location.origin}/produk/${r.slug}`).join('\n\n');
-          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nMohon dicek ketersediaannya ya. Terima kasih!`;
+          const a = addr();
+          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nAlamat pengiriman:\n${a}\n\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
           btn.href = `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
           btn.setAttribute('aria-disabled', 'false'); btn.removeAttribute('tabindex');
         } else {
           btn.href = '#'; btn.setAttribute('aria-disabled', 'true'); btn.setAttribute('tabindex', '-1');
         }
       }
+
+      on(addrEl, 'input', () => {
+        try { localStorage.setItem(ADDR_KEY, addrEl.value); } catch {}
+        if (addr().length >= ADDR_MIN) { $('addrErr').hidden = true; addrEl.removeAttribute('aria-invalid'); }
+        setOrderLink();
+      });
 
       on($('lines'), 'click', (e) => {
         const b = e.target.closest('[data-act]');
@@ -161,7 +186,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         else cart.setQty(id, cur.q + (b.dataset.act === 'inc' ? 1 : -1));
       });
       on($('clearBtn'), 'click', () => { notices = []; cart.clear(); });
-      on($('orderBtn'), 'click', (e) => { if (e.currentTarget.getAttribute('aria-disabled') === 'true') e.preventDefault(); });
+      on($('orderBtn'), 'click', (e) => {
+        if (e.currentTarget.getAttribute('aria-disabled') === 'true') return e.preventDefault();
+        // Alamat wajib diisi sebelum pesan dibuka di WhatsApp
+        if (addr().length < ADDR_MIN) {
+          e.preventDefault();
+          $('addrErr').hidden = false; addrEl.setAttribute('aria-invalid', 'true');
+          addrEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          addrEl.focus({ preventScroll: true });
+          return;
+        }
+        // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi)
+        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', addr());
+        // Pesanan berikutnya memakai kode baru (ditunda agar tautan yang sedang dibuka tidak berubah)
+        setTimeout(() => { orderCode = window.tkOrder.code(); setOrderLink(); }, 1500);
+      });
 
       // Berubah dari halaman ini: gambar ulang dari data yang sudah ada. Berubah dari tab lain: muat ulang.
       on(document, 'tk:cart', () => {
@@ -222,6 +261,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .sum-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: .92rem; }
   .cart .sum-row strong { font-family: var(--font-head); font-size: 1.2rem; }
   .cart .summary .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); pointer-events: none; }
+  .cart .addr { display: grid; gap: 6px; }
+  .cart .addr label { font-weight: 600; font-size: .88rem; }
+  .cart .addr textarea { width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
+  .cart .addr textarea:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.15); }
+  .cart .addr textarea[aria-invalid="true"] { border-color: #a3361f; }
+  .cart .addr-err { margin: 0; color: #a3361f; font-size: .8rem; font-weight: 500; }
   .cart .sum-note { margin: 0; color: var(--muted); font-size: .74rem; line-height: 1.45; }
 
   .cart .empty-box { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 48px 0 56px; color: var(--muted); }
@@ -242,5 +287,25 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
     .cart .summary { position: sticky; top: calc(var(--head-h) + 16px); bottom: auto; margin: 0; padding: 22px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); backdrop-filter: none; }
     .cart .sum-title { display: block; }
     .cart .sum-note { font-size: .8rem; }
+  }
+
+  /* HP tegak: ringkasan + alamat ikut mengalir di bawah daftar (tidak menempel, karena sekarang berisi formulir) */
+  @media (max-width: 719px) {
+    .cart .summary { position: static; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); backdrop-filter: none; }
+    .cart .sum-title { display: block; }
+  }
+
+  /* Layar sentuh: tombol jumlah & hapus 44px */
+  @media (pointer: coarse) {
+    .cart .qty button, .cart .rm { width: 44px; height: 44px; }
+    .cart .qty output { min-width: 30px; }
+    .cart .linkbtn { padding: 12px 0; }
+  }
+  /* HP mendatar: daftar di kiri, ringkasan di kanan (tidak menutupi layar) */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .cart .head { padding: 10px 0; }
+    .cart .layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+    .cart .summary { position: sticky; top: 12px; bottom: auto; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); backdrop-filter: none; }
+    .cart .sum-title { display: block; }
   }
 </style>

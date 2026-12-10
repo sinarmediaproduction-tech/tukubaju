@@ -79,6 +79,28 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
         // Keranjang diubah dari tab lain
         addEventListener('storage', (e) => { if (e.key === KEY) fire(); });
       })();
+      // Pesanan: kode unik dibuat di HP pembeli dan ikut ditulis di pesan WhatsApp, sehingga
+      // pesanan bisa dicatat di belakang layar tanpa menunda pembukaan WhatsApp.
+      (() => {
+        if (window.tkOrder) return;
+        const ABC = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';  // tanpa I dan O
+        window.tkOrder = {
+          code() {
+            const b = crypto.getRandomValues(new Uint8Array(6));
+            return 'TK-' + [...b].map((x) => ABC[x & 31]).join('');
+          },
+          // items: [{v: id varian, q: jumlah}]. Gagal diam-diam: pesan WhatsApp tetap jalan.
+          send(code, items, source, note) {
+            try {
+              fetch('/pesan', {
+                method: 'POST', keepalive: true,
+                headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ code, items, source, note: note || undefined }),
+              }).catch(() => {});
+            } catch {}
+          },
+        };
+      })();
     </script>
   </head>
   <body class:list={[{ 'has-tabbar': tabbar }]}>

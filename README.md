@@ -121,3 +121,9 @@ Batas gratis yang paling cepat habis adalah **egress 5 GB/bulan**, terutama dari
 - **Katalog dimuat bertahap** (36 produk per halaman + tombol "Muat lebih banyak"), query hanya kolom yang dipakai, dan prefetch kartu produk hanya saat disorot.
 - **Service worker** menyimpan foto yang sudah dilihat (tidak diunduh ulang).
 - **Keep-alive**: `.github/workflows/keepalive.yml` menyentuh database tiap 3 hari agar proyek tidak di-pause. Isi secret `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di GitHub.
+
+## Pesanan & stok otomatis
+
+Tombol "Pesan via WhatsApp" (halaman produk) dan keranjang kini mencatat pesanan di tabel `orders` dan menambahkan **Kode pesanan** (mis. `TK-7K2PQA`) ke pesan WhatsApp. Stok tidak berkurang saat pembeli menekan tombol, melainkan saat admin menekan **Konfirmasi** di tab **Pesanan**; membatalkan pesanan yang sudah dikonfirmasi mengembalikan stok.
+
+Aktifkan sekali: jalankan `supabase/migrations/2026-12-10_orders.sql` di Supabase > SQL Editor (sudah termasuk di `schema.sql` untuk instalasi baru).

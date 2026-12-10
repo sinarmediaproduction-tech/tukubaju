@@ -54,6 +54,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       function errMsg(e) {
         const m = e?.message || String(e);
         if (/permission denied|row-level security/i.test(m)) return 'Izin ditolak. Pastikan supabase/admin.sql sudah dijalankan dan akun ini terdaftar sebagai admin. (' + m + ')';
+        if (/schema cache|does not exist|Could not find the (function|table)/i.test(m) && /order/i.test(m)) return 'Fitur pesanan belum aktif di database. Jalankan supabase/migrations/2026-12-10_orders.sql di Supabase > SQL Editor.';
         if (/duplicate key/i.test(m)) return 'Data dobel: slug produk atau kombinasi ukuran/warna sudah ada.';
         return m;
       }
@@ -129,6 +130,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <header class="adm-head"><div class="adm-wrap adm-bar">
             <strong class="adm-title">Admin</strong>
             <nav class="chips" id="tabs">
+              <button class="chip" data-tab="pesanan">Pesanan<span class="ord-badge" id="ordBadge" hidden></span></button>
               <button class="chip" data-tab="produk">Produk</button>
               <button class="chip" data-tab="stok">Stok</button>
               <button class="chip" data-tab="kategori">Kategori</button>
@@ -140,6 +142,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
         $('#logout').addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); });
         go(state.tab);
+        refreshOrderBadge();
       }
 
       window.addEventListener('beforeunload', (e) => { if (state.dirty) e.preventDefault(); });
@@ -151,7 +154,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (ed) { ed.images.forEach((im) => im.url?.startsWith('blob:') && URL.revokeObjectURL(im.url)); ed = null; }
         state.tab = tab;
         $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
-        ({ produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
+        ({ pesanan: renderOrders, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
       // ---------------------------------------------------------------- produk: daftar
@@ -692,6 +695,75 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         }
       }
 
+      // ---------------------------------------------------------------- pesanan
+      // Pesanan dicatat saat pembeli menekan tombol WhatsApp. Stok baru berkurang saat "Konfirmasi".
+      const ORD_STATUS = { menunggu: 'Menunggu', dikonfirmasi: 'Dikonfirmasi', selesai: 'Selesai', batal: 'Batal' };
+      const ordFilter = { v: 'menunggu' };
+      async function refreshOrderBadge() {
+        const { count, error } = await sb.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'menunggu');
+        const b = $('#ordBadge');
+        if (!b) return;
+        if (error || !count) { b.hidden = true; return; }
+        b.textContent = count > 99 ? '99+' : String(count); b.hidden = false;
+      }
+      async function renderOrders() {
+        const view = $('#view');
+        view.innerHTML = '<p class="adm-sub">Memuat…</p>';
+        let q = sb.from('orders')
+          .select('id, code, status, note, source, created_at, order_items(id, product_name, color, size, price, qty)')
+          .order('created_at', { ascending: false }).limit(60);
+        if (ordFilter.v !== 'semua') q = q.eq('status', ordFilter.v);
+        const { data, error } = await q;
+        if (state.tab !== 'pesanan') return; // sudah pindah tab selagi memuat
+        if (error) { view.innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
+        const rows = data ?? [];
+        const total = (o) => (o.order_items || []).reduce((a, i) => a + i.price * i.qty, 0);
+        const tgl = (t) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const btns = (o) => ({
+          menunggu: `<button class="chip" data-act="konfirmasi">Konfirmasi (kurangi stok)</button><button class="chip adm-danger" data-act="batal">Batal</button>`,
+          dikonfirmasi: `<button class="chip" data-act="selesai">Tandai selesai</button><button class="chip adm-danger" data-act="batal">Batalkan &amp; kembalikan stok</button>`,
+          selesai: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
+          batal: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
+        })[o.status];
+        view.innerHTML = `
+          <div class="adm-top"><h2>Pesanan</h2><button class="chip" id="ordRefresh">Muat ulang</button></div>
+          <div class="chips ord-filter" id="ordFilter">
+            ${['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].map((s) => `<button class="chip" data-f="${s}" aria-pressed="${ordFilter.v === s}">${s === 'semua' ? 'Semua' : ORD_STATUS[s]}</button>`).join('')}
+          </div>
+          <p class="adm-sub ord-help">Cocokkan kode pesanan di chat WhatsApp pembeli dengan daftar ini. Stok baru berkurang setelah Anda menekan “Konfirmasi”.</p>
+          <div class="adm-list">${rows.length ? rows.map((o) => `
+            <div class="adm-card ord" data-id="${o.id}">
+              <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span></div>
+              <ul class="ord-items">${(o.order_items || []).map((i) => `<li><span>${i.qty}× ${esc(i.product_name)} <span class="adm-sub">${esc(i.color)} / ${esc(i.size)}</span></span><span>Rp${new Intl.NumberFormat('id-ID').format(i.price * i.qty)}</span></li>`).join('')}</ul>
+              <div class="ord-total"><span>Total</span><strong>Rp${new Intl.NumberFormat('id-ID').format(total(o))}</strong></div>
+              ${o.note ? `<p class="ord-note"><span class="adm-sub">Alamat:</span> ${esc(o.note)}</p>` : ''}
+              <div class="adm-acts">${btns(o)}</div>
+            </div>`).join('') : '<p class="empty">Belum ada pesanan di sini.</p>'}</div>`;
+        $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };
+        $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { ordFilter.v = b.dataset.f; renderOrders(); } };
+        $('.adm-list').onclick = async (e) => {
+          const b = e.target.closest('[data-act]');
+          if (!b) return;
+          const id = b.closest('.ord').dataset.id, act = b.dataset.act;
+          if (act === 'batal' && !confirm('Batalkan pesanan ini? Kalau stok sudah dikurangi, stok dikembalikan.')) return;
+          if (act === 'hapus' && !confirm('Hapus pesanan ini dari daftar? Tidak bisa dibatalkan.')) return;
+          $$('.ord .chip').forEach((x) => (x.disabled = true));
+          if (act === 'hapus') {
+            const { error } = await sb.from('orders').delete().eq('id', id);
+            if (error) { toast(errMsg(error), true); return renderOrders(); }
+            toast('Pesanan dihapus');
+          } else {
+            const status = { konfirmasi: 'dikonfirmasi', selesai: 'selesai', batal: 'batal' }[act];
+            const { error } = await sb.rpc('set_order_status', { p_order: id, p_status: status });
+            if (error) { toast(errMsg(error), true); return renderOrders(); }
+            toast(act === 'konfirmasi' ? 'Dikonfirmasi, stok sudah dikurangi' : act === 'batal' ? 'Pesanan dibatalkan' : 'Pesanan selesai');
+            await loadAll(); // stok di tab Stok/Produk ikut diperbarui
+          }
+          refreshOrderBadge();
+          if (state.tab === 'pesanan') renderOrders();
+        };
+      }
+
       // ---------------------------------------------------------------- kategori
       function renderCats() {
         $('#view').innerHTML = `
@@ -790,6 +862,21 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
   .adm-danger { color: #a32a1f; }
   .adm-danger:hover { border-color: #a32a1f; }
+  .ord-badge { display: inline-block; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 999px; background: #c2410c; color: #fff; font: 700 .68rem/18px var(--font-body); text-align: center; }
+  .ord-filter { margin-bottom: 10px; }
+  .ord-help { margin: 0 0 12px; }
+  .ord { display: grid; gap: 10px; }
+  .ord-head { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; }
+  .ord-head strong { font-family: var(--font-head); font-size: 1.05rem; letter-spacing: .02em; }
+  .ord-st { font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #eceae3; color: var(--ink); }
+  .ord-menunggu { background: #fde9c8; color: #8a4b00; }
+  .ord-dikonfirmasi { background: #d9e7ff; color: #1f3f8f; }
+  .ord-selesai { background: #d6f0df; color: #1f6b43; }
+  .ord-batal { background: #f3dad7; color: #8a2a20; }
+  .ord-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .92rem; }
+  .ord-items li { display: flex; justify-content: space-between; gap: 12px; }
+  .ord-total { display: flex; justify-content: space-between; gap: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
+  .ord-note { margin: 0; font-size: .88rem; white-space: pre-line; }
   .adm-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
   .adm-form { display: grid; gap: 14px; }
   .adm-form label { display: grid; gap: 6px; font-weight: 600; font-size: .92rem; }

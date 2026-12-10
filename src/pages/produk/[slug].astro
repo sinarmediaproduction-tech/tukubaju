@@ -196,7 +196,7 @@ const config = {
       const fmt = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n);
       const $ = (s) => document.querySelector(s);
       const $$ = (s) => [...document.querySelectorAll(s)];
-      const state = { color: null, size: null };
+      const state = { color: null, size: null, code: null, codeFor: null };
 
       // Kalau hanya ada satu pilihan, langsung terpilih
       const colorBtns = $$('[data-color]'), sizeBtns = $$('[data-size]');
@@ -223,9 +223,12 @@ const config = {
         if (v && v.stock > 0) {
           setPrice(v.price);
           $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
+          // Kode pesanan baru tiap pilihan varian berubah; tombol yang sama ditekan lagi tidak membuat pesanan ganda
+          if (state.codeFor !== v.id) { state.code = window.tkOrder.code(); state.codeFor = v.id; }
           const msg = cfg.template
             .replaceAll('{produk}', () => cfg.name).replaceAll('{ukuran}', () => v.size)
-            .replaceAll('{warna}', () => v.color).replaceAll('{harga}', () => fmt(v.price)).replaceAll('{link}', () => cfg.link);
+            .replaceAll('{warna}', () => v.color).replaceAll('{harga}', () => fmt(v.price)).replaceAll('{link}', () => cfg.link)
+            + `\n\nKode pesanan: ${state.code}`;
           wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
           wa.textContent = 'Pesan via WhatsApp';
@@ -360,7 +363,10 @@ const config = {
         else note(`Jumlah di keranjang sudah sebanyak stok (${r.q} pcs).`, true);
       });
       $('#waBtn').addEventListener('click', (e) => {
-        if (e.currentTarget.getAttribute('aria-disabled') === 'true') e.preventDefault();
+        if (e.currentTarget.getAttribute('aria-disabled') === 'true') return e.preventDefault();
+        // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi)
+        const v = state.color && state.size ? find(state.color, state.size) : null;
+        if (v && v.stock > 0 && state.code) window.tkOrder.send(state.code, [{ v: v.id, q: 1 }], 'produk');
       });
       $$('.avail button').forEach((b) => b.addEventListener('click', () => {
         colorBtns.find((x) => x.dataset.color === b.dataset.c)?.click();
