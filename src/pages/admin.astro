@@ -11,7 +11,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex,nofollow" />
-    <title>Admin</title>
+    <title>Admin · TukuBaju</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -140,14 +140,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         }).observe($('#view'), { childList: true });
       }
       const topNow = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      const markTab = (tab) => $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+      const markTab = (tab) => $$('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
 
       // ---------------------------------------------------------------- login
       function renderLogin(msg = '', user = null) {
         const fresh = !$('.adm-login', root);   // salah password: kartu tidak perlu muncul ulang
         root.innerHTML = `
           <div class="adm-login${fresh ? ' adm-in' : ''}">
-            <h1>Admin</h1>
+            <h1>Admin TukuBaju</h1>
             ${msg ? `<p class="adm-err">${esc(msg)}</p>` : ''}
             ${user
               ? `<p class="adm-sub">Masuk sebagai ${esc(user.email)}</p><button class="btn" id="logout">Keluar</button>`
@@ -208,20 +208,34 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       // ---------------------------------------------------------------- shell
       function renderShell() {
         root.innerHTML = `
-          <header class="adm-head"><div class="adm-wrap adm-bar">
-            <strong class="adm-title">Admin</strong>
-            <nav class="chips" id="tabs">
-              <button class="chip" data-tab="pesanan">Pesanan<span class="ord-badge" id="ordBadge" hidden></span></button>
-              <button class="chip" data-tab="produk">Produk</button>
-              <button class="chip" data-tab="stok">Stok</button>
-              <button class="chip" data-tab="kategori">Kategori</button>
-              <button class="chip" data-tab="pengaturan">Pengaturan</button>
-            </nav>
-            <span class="adm-right"><a href="/">← Kembali ke beranda</a><button class="chip" id="logout">Keluar</button></span>
-          </div></header>
-          <main class="adm-wrap" id="view"></main>`;
+          <div class="adm-shell">
+            <aside class="adm-side">
+              <a class="adm-brand" href="/admin" aria-label="Beranda admin"><i class="adm-dot" aria-hidden="true"></i><span><strong>TukuBaju</strong><small>Panel admin</small></span></a>
+              <nav class="adm-nav" id="tabs" aria-label="Menu admin">
+              <button type="button" class="nav-i" data-tab="pesanan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/></svg><span>Pesanan</span><span class="ord-badge" id="ordBadge" hidden></span></button>
+              <button type="button" class="nav-i" data-tab="produk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg><span>Produk</span></button>
+              <button type="button" class="nav-i" data-tab="stok" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/></svg><span>Stok</span></button>
+              <button type="button" class="nav-i" data-tab="kategori" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><span>Kategori</span></button>
+              <button type="button" class="nav-i" data-tab="pengaturan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Pengaturan</span></button>
+              </nav>
+              <div class="adm-side-foot">
+                <a class="nav-l" href="/" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"/></svg><span>Lihat toko</span></a>
+                <button type="button" class="nav-l" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/></svg><span>Keluar</span></button>
+              </div>
+            </aside>
+            <div class="adm-body">
+              <header class="adm-mtop">
+                <a class="adm-brand" href="/admin" aria-label="Beranda admin"><i class="adm-dot" aria-hidden="true"></i><span><strong>TukuBaju</strong><small>Panel admin</small></span></a>
+                <span class="adm-mact">
+                  <a class="adm-ib" href="/" target="_blank" rel="noopener" aria-label="Lihat toko"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"/></svg></a>
+                  <button type="button" class="adm-ib" data-logout aria-label="Keluar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/></svg></button>
+                </span>
+              </header>
+              <main class="adm-wrap" id="view"></main>
+            </div>
+          </div>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
-        $('#logout').addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); });
+        $$('[data-logout]').forEach((b) => b.addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); }));
         watchView();
         go(state.tab);
         refreshOrderBadge();
@@ -907,7 +921,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           batal: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
         })[o.status];
         view.innerHTML = `
-          <div class="adm-top"><h2>Pesanan</h2><button class="chip" id="ordRefresh">Muat ulang</button></div>
+          <div class="adm-top"><div><h2>Pesanan</h2><p class="adm-desc">Pantau pesanan masuk dan laporan untung bulanan.</p></div><button class="chip" id="ordRefresh">Muat ulang</button></div>
           <section class="adm-card ord-report" aria-label="Laporan untung">
             <div class="ord-rep-top"><strong>Laporan untung</strong>
               <select id="repMonth" class="st-sort" aria-label="Bulan laporan">${bulan.map(([v, t]) => `<option value="${v}" ${v === ordMonth.v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
@@ -917,9 +931,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <div class="chips ord-filter" id="ordFilter">
             ${['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].map((s) => `<button class="chip" data-f="${s}" aria-pressed="${ordFilter.v === s}">${s === 'semua' ? 'Semua' : ORD_STATUS[s]}</button>`).join('')}
           </div>
-          <p class="adm-sub ord-help">Cocokkan kode pesanan di chat WhatsApp pembeli dengan daftar ini. Stok baru berkurang setelah Anda menekan “Konfirmasi”.</p>
+          <p class="adm-sub ord-help">Pesanan masuk saat pembeli menekan tombol kirim ke WhatsApp. Cocokkan kodenya dengan chat pembeli. Stok baru berkurang setelah Anda menekan “Konfirmasi”.</p>
           <div class="adm-list">${rows.length ? rows.map((o) => `
-            <div class="adm-card ord" data-id="${o.id}">
+            <div class="adm-card ord ord-s-${o.status}" data-id="${o.id}">
               <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span>${o.payment_method ? `<span class="ord-pay ord-pay-${o.payment_method}">${o.payment_method === 'cod' ? 'COD' : 'Transfer'}</span>` : ''}</div>
               <ul class="ord-items">${(o.order_items || []).map((i) => `<li><span>${i.qty}× ${esc(i.product_name)} <span class="adm-sub">${esc(i.color)} / ${esc(i.size)}</span></span><span>Rp${new Intl.NumberFormat('id-ID').format(i.price * i.qty)}</span></li>`).join('')}</ul>
               <div class="ord-total"><span>Total</span><strong>Rp${new Intl.NumberFormat('id-ID').format(total(o))}</strong></div>
@@ -957,7 +971,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       // ---------------------------------------------------------------- kategori
       function renderCats() {
         $('#view').innerHTML = `
-          <div class="adm-top"><h2>Kategori</h2></div>
+          <div class="adm-top"><div><h2>Kategori</h2><p class="adm-desc">Kelompokkan produk agar mudah dicari di katalog.</p></div></div>
           <form id="cadd" class="adm-form adm-card adm-inline">
             <input name="name" placeholder="Nama kategori baru, mis. Kemeja" required>
             <input name="sort_order" type="number" value="${state.cats.length + 1}" aria-label="Urutan" style="max-width:90px">
@@ -1001,13 +1015,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (state.tab !== 'pengaturan') return; // sudah pindah tab selagi memuat
         if (error) { $('#view').innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
         $('#view').innerHTML = `
-          <div class="adm-top"><h2>Pengaturan toko</h2></div>
-          <form id="sf" class="adm-form adm-card">
-            <label>Nama toko<input name="store_name" value="${esc(s.store_name)}" required></label>
-            <label>Nomor WhatsApp admin<input name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"></label>
-            <label>Template pesan WhatsApp<textarea name="wa_message_template" rows="10" required>${esc(s.wa_message_template)}</textarea></label>
-            <p class="adm-sub">Isi otomatis: <code>{produk}</code> <code>{warna}</code> <code>{ukuran}</code> <code>{harga}</code> <code>{link}</code>. Tulis *teks* untuk cetak tebal di WhatsApp.</p>
-            <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
+          <div class="adm-top"><div><h2>Pengaturan toko</h2><p class="adm-desc">Identitas toko, teks beranda, dan metode pembayaran di checkout.</p></div></div>
+          <form id="sf" class="adm-form adm-sets">
+            <fieldset class="adm-pay">
+              <legend>Profil toko</legend>
+              <label>Nama toko<input name="store_name" value="${esc(s.store_name)}" required></label>
+              <label>Nomor WhatsApp admin<input name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"></label>
+              <p class="adm-sub">Pesanan dari keranjang dikirim ke nomor ini. Isi pesannya disusun otomatis dari keranjang, alamat, dan metode pembayaran pembeli.</p>
+              <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
+            </fieldset>
 
             <fieldset class="adm-pay">
               <legend>Teks beranda (berganti otomatis)</legend>
@@ -1075,7 +1091,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (ig && !/^https?:\/\//i.test(ig)) ig = 'https://' + ig.replace(/^\/+/, '');
           const { error } = await sb.from('store_settings').update({
             store_name: f.get('store_name').trim(), whatsapp_number: f.get('whatsapp_number').replace(/\D/g, ''),
-            wa_message_template: f.get('wa_message_template'), instagram_url: ig || null,
+            instagram_url: ig || null,
             cod_enabled: !!f.get('cod_enabled'), transfer_enabled: !!f.get('transfer_enabled'),
             bank_accounts: banks, payment_note: (f.get('payment_note') || '').trim() || null,
             ...('hero_slides' in s ? { hero_slides: hero.length ? hero : hero0.slice(0, 1), hero_interval: +f.get('hero_interval') || 5 } : {}),
@@ -1142,7 +1158,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .sk { border-radius: 12px; background: linear-gradient(90deg, #ecebe5 30%, #f6f5f0 50%, #ecebe5 70%); background-size: 200% 100%; animation: adm-shine 1.3s linear infinite; }
   .sk-h { height: 30px; width: 40%; margin-bottom: 8px; }
   .sk-r { height: 68px; }
-  .adm-head .chip, .adm-acts .chip, .adm-top .chip { transition: background-color .18s, color .18s, border-color .18s, transform .1s; }
   @media (prefers-reduced-motion: reduce) { .adm-in, .adm-in-soft, .adm-loading, .sk { animation: none !important; } }
   .adm-wrap { width: min(1080px, 100% - 32px); margin-inline: auto; padding-bottom: 80px; }
   /* Halaman login: kartu tepat di tengah layar (horizontal & vertikal) */
@@ -1150,10 +1165,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-login { width: min(380px, 100%); margin: 0; display: grid; gap: 14px; padding: 24px 22px; background: var(--surface); border: 1px solid var(--line); border-radius: 18px; box-shadow: 0 8px 28px rgba(29,36,51,.07); }
   .adm-login h1 { font-size: 1.6rem; text-align: center; margin-bottom: 2px; }
   .adm-login .adm-sub { text-align: center; margin: 0; }
-  .adm-head { position: sticky; top: 0; z-index: 20; background: rgba(251,250,247,.9); backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); margin-bottom: 24px; }
-  .adm-bar { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; padding: 12px 0 !important; }
-  .adm-title { font-family: var(--font-head); font-size: 1.2rem; }
-  .adm-right { margin-left: auto; display: flex; align-items: center; gap: 14px; font-size: .92rem; }
   .adm-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
   .adm-top h2 { font-size: 1.5rem; }
   .adm-sub { color: var(--muted); font-size: .88rem; font-weight: 400; }
@@ -1233,9 +1244,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .v-f span { display: none; }
   @media (max-width: 719px) {
     .adm-form input:not([type="checkbox"]):not([type="color"]), .adm-form select, .adm-form textarea, .adm-row input, .adm-gen input:not([type="color"]), .i-item input, .adm-search { font-size: 16px !important; }
-    .adm-bar { gap: 8px; }
-    .adm-bar nav { order: 3; width: 100%; flex-wrap: nowrap; }
-    .adm-bar nav .chip { flex: 1; }
     .adm-card { padding: 12px; }
     .adm-sec { padding: 10px; min-width: 0; }
     .adm-acts { width: 100%; }
@@ -1268,8 +1276,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-filters::-webkit-scrollbar { display: none; }
   .adm-filters .chip { flex: none; white-space: nowrap; }
   /* ===== HP & tablet (tambahan) ===== */
-  .adm-head { padding-top: var(--sat); }
-  .adm-bar nav .chip, .adm-acts .chip, .adm-top .chip { min-height: var(--chip-h); }
   .adm-row .adm-main strong { max-width: 100%; }
   .adm-wrap { padding-bottom: calc(96px + var(--sab)); }
   @media (min-width: 720px) and (max-width: 1039px) {
@@ -1279,13 +1285,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   }
   @media (max-width: 719px) {
     .adm-wrap { width: calc(100% - 24px); }
-    .adm-head { margin-bottom: 12px; }
-    .adm-bar { gap: 6px 8px; padding: 8px 0 10px !important; }
-    .adm-title { font-size: 1rem; }
-    .adm-right { gap: 10px; font-size: .84rem; }
-    .adm-right .chip { min-height: 32px; padding: 0 12px; font-size: .8rem; }
-    .adm-bar nav { gap: 6px; }
-    .adm-bar nav .chip { font-size: .84rem; }
     .adm-row { padding: 10px; gap: 8px 10px; border-radius: 12px; }
     .adm-list { gap: 8px; }
     .adm-thumb { width: 46px; border-radius: 6px; }
@@ -1362,7 +1361,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     input[type="checkbox"] { width: 20px; height: 20px; }
   }
   @media (orientation: landscape) and (max-height: 500px) {
-    .adm-head { position: static; margin-bottom: 8px; }
     .adm-save { position: static; }
     .adm-toast { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
   }
@@ -1370,5 +1368,144 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   @media (min-width: 720px) and (max-width: 1039px) {
     .v-head, .v-row { grid-template-columns: 80px minmax(0, 1fr) 46px 120px 76px 64px 44px; gap: 6px; }
     .st-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+
+  /* =====================================================================
+     TAMPILAN BARU PANEL ADMIN
+     Desktop: sidebar kiri. HP/tablet: bar atas ringkas + menu tab di bawah.
+     ===================================================================== */
+  body.adm { background: #f4f3ee; --adm-shadow: 0 1px 2px rgba(20,28,50,.04), 0 1px 1px rgba(20,28,50,.03); }
+  .adm-shell { min-height: 100dvh; }
+  .adm-body { min-width: 0; }
+
+  /* --- merek --- */
+  .adm-brand { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; color: var(--ink); min-width: 0; }
+  .adm-brand span { display: grid; line-height: 1.15; }
+  .adm-brand strong { font-family: var(--font-head); font-size: 1.05rem; }
+  .adm-brand small { color: var(--muted); font-size: .72rem; font-weight: 500; letter-spacing: .02em; }
+  .adm-dot { width: 14px; height: 14px; border-radius: 50%; border: 3px solid #e9b949; flex: none; }
+
+  /* --- HP & tablet: bar atas + menu bawah --- */
+  .adm-side { display: contents; }
+  .adm-side-foot { display: none; }
+  .adm-mtop { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: calc(8px + var(--sat)) 16px 8px; background: rgba(255,255,255,.92); backdrop-filter: blur(12px); border-bottom: 1px solid var(--line); }
+  .adm-side > .adm-brand { display: none; }
+  .adm-mact { display: flex; gap: 4px; }
+  .adm-ib { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--ink); cursor: pointer; }
+  .adm-ib:active { background: rgba(0,0,0,.06); }
+  .adm-ib svg, .nav-i svg, .nav-l svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+
+  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+    padding: 6px 8px calc(6px + var(--sab)); background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
+  .nav-i { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 12px;
+    background: none; color: var(--muted); font: 500 .68rem var(--font-body); cursor: pointer; transition: color .18s, background-color .18s; }
+  .nav-i:active { background: rgba(0,0,0,.05); }
+  .nav-i[aria-pressed="true"] { color: var(--indigo); font-weight: 700; }
+  .nav-i[aria-pressed="true"]::before { content: ''; position: absolute; top: -7px; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--indigo); }
+  .nav-i .ord-badge { position: absolute; top: 3px; left: calc(50% + 4px); margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: .64rem; box-shadow: 0 0 0 2px #fff; }
+
+  /* --- konten --- */
+  .adm-wrap { width: min(1080px, 100% - 32px); margin-inline: auto; padding: 20px 0 calc(104px + var(--sab)); }
+  .adm-top { align-items: flex-start; margin-bottom: 18px; }
+  .adm-top h2 { font-size: 1.35rem; letter-spacing: -.01em; }
+  .adm-desc { margin: 4px 0 0; color: var(--muted); font-size: .86rem; line-height: 1.4; }
+  .adm-top .btn { min-height: 40px; }
+
+  /* kartu seragam */
+  .adm-card, .adm-row, .st-prod, .st-card, .adm-pay, .adm-login { border-color: #e6e4dc; box-shadow: var(--adm-shadow); }
+  .adm-card { border-radius: 16px; }
+  .adm-row { border-radius: 14px; }
+
+  /* pencarian & filter */
+  .adm-search { border-radius: 12px; min-height: 44px; padding: 0 16px; }
+  .adm-filters .chip, .ord-filter .chip { border-radius: 999px; }
+  .ord-filter { display: flex; flex-wrap: nowrap; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-bottom: 12px; }
+  .ord-filter::-webkit-scrollbar { display: none; }
+  .ord-filter .chip { flex: none; white-space: nowrap; }
+
+  /* statistik */
+  .st-stats { gap: 12px; }
+  .st-card { padding: 14px 16px; border-radius: 14px; gap: 4px; }
+  .st-card span { font-size: .72rem; font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .st-card strong { font-size: 1.35rem; letter-spacing: -.01em; }
+
+  /* laporan untung */
+  .ord-report { padding: 16px; gap: 12px; }
+  .ord-rep-top strong { font-size: 1rem; }
+  .ord-rep-top .st-sort { min-height: 40px; max-width: 190px; }
+
+  /* kartu pesanan: garis warna status di kiri */
+  .ord { border-left-width: 4px; padding: 16px; gap: 12px; }
+  .ord-s-menunggu { border-left-color: #e9a23b; }
+  .ord-s-dikonfirmasi { border-left-color: #4a79d8; }
+  .ord-s-selesai { border-left-color: #3aa56a; }
+  .ord-s-batal { border-left-color: #d98a82; }
+  .ord-head strong { font-size: 1.02rem; }
+  .ord-items { padding: 10px 12px; background: #f8f7f3; border-radius: 10px; gap: 8px; }
+  .ord-note { padding: 8px 12px; background: #f8f7f3; border-radius: 10px; }
+  .ord .adm-acts { padding-top: 4px; }
+  .ord .adm-acts .chip[data-act="konfirmasi"], .ord .adm-acts .chip[data-act="selesai"] { background: var(--indigo); border-color: var(--indigo); color: #fff; font-weight: 600; }
+  .empty { text-align: center; color: var(--muted); padding: 36px 12px; background: var(--surface); border: 1px dashed var(--line); border-radius: 14px; margin: 0; }
+
+  /* pengaturan: tiap kelompok jadi kartu sendiri */
+  .adm-sets { gap: 16px; }
+  .adm-sets .adm-pay { background: var(--surface); border-radius: 16px; padding: 18px; gap: 14px; }
+  .adm-sets .adm-pay legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; font: 700 1rem var(--font-head); }
+  .adm-sets .adm-pay legend + * { clear: both; }
+  .adm-sets label { display: grid; gap: 6px; font-weight: 600; font-size: .9rem; }
+  .adm-sets .bank-row { background: #f8f7f3; }
+  .adm-sets .adm-save { margin: 0 -2px; }
+
+  /* simpan lengket di bawah, di atas menu HP */
+  .adm-save { bottom: calc(66px + var(--sab)); padding: 10px 0; background: linear-gradient(transparent, #f4f3ee 45%); z-index: 5; }
+  .adm-save .btn { min-width: 160px; }
+
+  /* login */
+  .adm-login { border-radius: 20px; padding: 28px 24px; box-shadow: 0 16px 40px rgba(29,36,51,.08); }
+  .adm-login h1 { font-size: 1.45rem; }
+
+  /* stok: dua kolom di layar lebar */
+  @media (min-width: 900px) { .st-list { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; } }
+
+  .adm-top .chip, .adm-acts .chip { transition: background-color .18s, color .18s, border-color .18s, transform .1s; min-height: var(--chip-h); }
+
+  /* --- Desktop: sidebar kiri --- */
+  @media (min-width: 900px) {
+    .adm-shell { display: grid; grid-template-columns: 248px minmax(0, 1fr); }
+    .adm-side { display: flex; flex-direction: column; gap: 22px; position: sticky; top: 0; height: 100dvh; padding: 22px 14px 16px; background: #fff; border-right: 1px solid var(--line); }
+    .adm-side > .adm-brand { display: inline-flex; padding: 4px 10px 0; }
+    .adm-mtop { display: none; }
+    .adm-nav { position: static; display: grid; grid-template-columns: 1fr; gap: 4px; padding: 0; background: none; border: 0; backdrop-filter: none; }
+    .nav-i, .nav-l { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none;
+      color: #4a5163; font: 500 .94rem var(--font-body); text-decoration: none; text-align: left; cursor: pointer; }
+    .nav-i[aria-pressed="true"]::before { display: none; }
+    .nav-i[aria-pressed="true"] { background: rgba(46,63,115,.1); color: var(--indigo); font-weight: 700; }
+    @media (hover: hover) { .nav-i:not([aria-pressed="true"]):hover, .nav-l:hover { background: rgba(0,0,0,.05); color: var(--ink); } }
+    .nav-i .ord-badge { position: static; margin-left: auto; box-shadow: none; }
+    .adm-side-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }
+    .adm-wrap { width: min(1040px, 100% - 64px); margin-inline: 40px auto; padding: 32px 0 64px; }
+    .adm-top { margin-bottom: 22px; }
+    .adm-top h2 { font-size: 1.7rem; }
+    .adm-save { bottom: 0; }
+    .adm-toast { bottom: 24px; }
+  }
+  @media (min-width: 900px) and (max-width: 1239px) { .adm-wrap { margin-inline: auto; width: calc(100% - 56px); } }
+
+  /* --- HP --- */
+  @media (max-width: 719px) {
+    .adm-wrap { width: calc(100% - 24px); padding-top: 14px; }
+    .adm-top h2 { font-size: 1.2rem; }
+    .adm-desc { font-size: .8rem; }
+    .adm-mtop { padding-inline: 12px; }
+    .ord { padding: 12px; }
+    .adm-sets .adm-pay { padding: 14px; }
+    .st-stats { gap: 8px; }
+    .st-card { padding: 11px 12px; }
+    .st-card strong { font-size: 1.15rem; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .adm-mtop { position: static; }
+    .adm-wrap { padding-bottom: calc(80px + var(--sab)); }
   }
 </style>
