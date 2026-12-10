@@ -218,7 +218,7 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* HP: kalau tab bar bawah tampil, footer disembunyikan (tautannya sudah ada di tab bar) */
+/* HP: footer disembunyikan di semua halaman (termasuk detail produk yang tanpa tab bar) */
 @media (max-width: 719px) {
-  body.has-tabbar .site-foot { display: none; }
+  .site-foot { display: none; }
 }
