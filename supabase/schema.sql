@@ -287,6 +287,7 @@ create table if not exists public.order_items (
   color         text not null,
   size          text not null,
   price         integer not null check (price >= 0),
+  cost_price    integer check (cost_price >= 0),            -- modal per pcs saat pesanan dibuat (NULL = belum diisi)
   qty           integer not null check (qty between 1 and 99)
 );
 create index if not exists orders_status_idx      on public.orders (status, created_at desc);
@@ -340,13 +341,14 @@ begin
           case when p_source = 'keranjang' then 'keranjang' else 'produk' end)
   returning id into v_id;
 
-  insert into public.order_items (order_id, variant_id, product_name, color, size, price, qty)
-  select v_id, v.id, p.name, v.color, v.size, coalesce(v.price, p.base_price), least(x.q, v.stock)
+  insert into public.order_items (order_id, variant_id, product_name, color, size, price, cost_price, qty)
+  select v_id, v.id, p.name, v.color, v.size, coalesce(v.price, p.base_price), pc.cost_price, least(x.q, v.stock)
   from (select (e->>'v')::uuid as vid,
                sum(least(greatest(coalesce((e->>'q')::int, 1), 1), 20))::int as q
         from jsonb_array_elements(p_items) e group by 1) x
   join public.product_variants v on v.id = x.vid and v.is_active
   join public.products p on p.id = v.product_id and p.is_published
+  left join public.product_costs pc on pc.product_id = p.id
   where v.stock > 0;
   get diagnostics v_n = row_count;
   if v_n = 0 then raise exception 'Barang tidak tersedia'; end if;  -- membatalkan pesanan yang baru dibuat
@@ -433,3 +435,8 @@ create policy product_costs_admin_delete on public.product_costs
 
 create or replace trigger product_costs_updated_at before update on public.product_costs
   for each row execute function public.set_updated_at();
+
+-- ---------------------------------------------------------------------
+-- 10. MODAL DI PESANAN (untuk untung per pesanan; lihat migrations/2026-12-10_order_profit.sql)
+-- ---------------------------------------------------------------------
+alter table public.order_items add column if not exists cost_price integer check (cost_price >= 0);

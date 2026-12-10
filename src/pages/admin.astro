@@ -729,6 +729,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       // Pesanan dicatat saat pembeli menekan tombol WhatsApp. Stok baru berkurang saat "Konfirmasi".
       const ORD_STATUS = { menunggu: 'Menunggu', dikonfirmasi: 'Dikonfirmasi', selesai: 'Selesai', batal: 'Batal' };
       const ordFilter = { v: 'menunggu' };
+      const _now = new Date();
+      const ordMonth = { v: `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}` };
+      const rpS = (n) => (n < 0 ? '−' : '') + rp(Math.abs(n));   // rupiah dengan tanda minus
+      const ORD_COLS = 'id, product_name, color, size, price, qty';
+      // Kolom modal baru ada setelah migrasi order_profit dijalankan; sebelum itu tab Pesanan tetap harus jalan
+      async function withCost(build) {
+        let r = await build(ORD_COLS + ', cost_price');
+        if (r.error && /cost_price/i.test(r.error.message || '')) { r = await build(ORD_COLS); r.noCost = true; }
+        return r;
+      }
       async function refreshOrderBadge() {
         const { count, error } = await sb.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'menunggu');
         const b = $('#ordBadge');
@@ -736,19 +746,54 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (error || !count) { b.hidden = true; return; }
         b.textContent = count > 99 ? '99+' : String(count); b.hidden = false;
       }
+      // Laporan bulanan: pesanan dikonfirmasi/selesai, dihitung per tanggal konfirmasi
+      async function loadReport() {
+        const [y, m] = ordMonth.v.split('-').map(Number);
+        const from = new Date(y, m - 1, 1).toISOString(), to = new Date(y, m, 1).toISOString();
+        const { data, error, noCost } = await withCost((cols) => sb.from('orders')
+          .select(`id, order_items(${cols})`).in('status', ['dikonfirmasi', 'selesai'])
+          .gte('confirmed_at', from).lt('confirmed_at', to).limit(1000));
+        const body = $('#repBody'), note = $('#repNote');
+        if (!body || state.tab !== 'pesanan' || $('#repMonth')?.value !== ordMonth.v) return;
+        if (error) { body.innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
+        let omzet = 0, modal = 0, untung = 0, omzetOk = 0, pcs = 0, tanpa = 0;
+        for (const o of data ?? []) for (const i of o.order_items ?? []) {
+          omzet += i.price * i.qty; pcs += i.qty;
+          if (i.cost_price != null) { modal += i.cost_price * i.qty; untung += (i.price - i.cost_price) * i.qty; omzetOk += i.price * i.qty; }
+          else tanpa += i.qty;
+        }
+        const pct = omzetOk > 0 ? Math.round(untung / omzetOk * 100) : 0;
+        body.innerHTML = `
+          <div class="st-card"><span>Pesanan</span><strong>${(data ?? []).length} · ${pcs} pcs</strong></div>
+          <div class="st-card"><span>Omzet (harga jual)</span><strong>${rp(omzet)}</strong></div>
+          <div class="st-card"><span>Modal</span><strong>${rp(modal)}</strong></div>
+          <div class="st-card ${untung < 0 ? 'bad' : ''}"><span>Untung${omzetOk > 0 ? ` (${pct}%)` : ''}</span><strong>${rpS(untung)}</strong></div>`;
+        note.textContent = noCost
+          ? 'Modal per pesanan belum aktif di database. Jalankan supabase/migrations/2026-12-10_order_profit.sql di Supabase > SQL Editor.'
+          : `Dari pesanan yang sudah dikonfirmasi/selesai, dihitung per tanggal konfirmasi.${tanpa ? ` ${tanpa} pcs belum ada modalnya, jadi tidak masuk modal dan untung.` : ''}`;
+      }
       async function renderOrders() {
         const view = $('#view');
         view.innerHTML = '<p class="adm-sub">Memuat…</p>';
-        let q = sb.from('orders')
-          .select('id, code, status, note, source, created_at, order_items(id, product_name, color, size, price, qty)')
-          .order('created_at', { ascending: false }).limit(60);
-        if (ordFilter.v !== 'semua') q = q.eq('status', ordFilter.v);
-        const { data, error } = await q;
+        const { data, error, noCost } = await withCost((cols) => {
+          let q = sb.from('orders')
+            .select(`id, code, status, note, source, created_at, order_items(${cols})`)
+            .order('created_at', { ascending: false }).limit(60);
+          if (ordFilter.v !== 'semua') q = q.eq('status', ordFilter.v);
+          return q;
+        });
         if (state.tab !== 'pesanan') return; // sudah pindah tab selagi memuat
         if (error) { view.innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
         const rows = data ?? [];
         const total = (o) => (o.order_items || []).reduce((a, i) => a + i.price * i.qty, 0);
         const tgl = (t) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        // Untung pesanan = (harga jual - modal) x jumlah, hanya untuk barang yang modalnya tercatat
+        const profit = (o) => {
+          const it = o.order_items || [], ok = it.filter((i) => i.cost_price != null);
+          return { has: ok.length > 0, rp: ok.reduce((a, i) => a + (i.price - i.cost_price) * i.qty, 0), missing: it.length - ok.length };
+        };
+        const bulan = Array.from({ length: 12 }, (_, k) => new Date(_now.getFullYear(), _now.getMonth() - k, 1))
+          .map((d) => [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })]);
         const btns = (o) => ({
           menunggu: `<button class="chip" data-act="konfirmasi">Konfirmasi (kurangi stok)</button><button class="chip adm-danger" data-act="batal">Batal</button>`,
           dikonfirmasi: `<button class="chip" data-act="selesai">Tandai selesai</button><button class="chip adm-danger" data-act="batal">Batalkan &amp; kembalikan stok</button>`,
@@ -757,6 +802,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         })[o.status];
         view.innerHTML = `
           <div class="adm-top"><h2>Pesanan</h2><button class="chip" id="ordRefresh">Muat ulang</button></div>
+          <section class="adm-card ord-report" aria-label="Laporan untung">
+            <div class="ord-rep-top"><strong>Laporan untung</strong>
+              <select id="repMonth" class="st-sort" aria-label="Bulan laporan">${bulan.map(([v, t]) => `<option value="${v}" ${v === ordMonth.v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+            <div class="st-stats" id="repBody"><p class="adm-sub">Memuat…</p></div>
+            <p class="adm-sub" id="repNote"></p>
+          </section>
           <div class="chips ord-filter" id="ordFilter">
             ${['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].map((s) => `<button class="chip" data-f="${s}" aria-pressed="${ordFilter.v === s}">${s === 'semua' ? 'Semua' : ORD_STATUS[s]}</button>`).join('')}
           </div>
@@ -766,10 +817,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span></div>
               <ul class="ord-items">${(o.order_items || []).map((i) => `<li><span>${i.qty}× ${esc(i.product_name)} <span class="adm-sub">${esc(i.color)} / ${esc(i.size)}</span></span><span>Rp${new Intl.NumberFormat('id-ID').format(i.price * i.qty)}</span></li>`).join('')}</ul>
               <div class="ord-total"><span>Total</span><strong>Rp${new Intl.NumberFormat('id-ID').format(total(o))}</strong></div>
+              ${(() => { const u = profit(o); return u.has && o.status !== 'batal' ? `<div class="ord-total ord-profit"><span>Untung${u.missing ? ` <span class="adm-sub">(${u.missing} barang tanpa modal tidak dihitung)</span>` : ''}</span><strong class="${u.rp < 0 ? 'adm-bad' : 'adm-good'}">${rpS(u.rp)}</strong></div>` : ''; })()}
               ${o.note ? `<p class="ord-note"><span class="adm-sub">Alamat:</span> ${esc(o.note)}</p>` : ''}
               <div class="adm-acts">${btns(o)}</div>
             </div>`).join('') : '<p class="empty">Belum ada pesanan di sini.</p>'}</div>`;
         $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };
+        $('#repMonth').onchange = (e) => { ordMonth.v = e.target.value; loadReport(); };
+        loadReport();
         $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { ordFilter.v = b.dataset.f; renderOrders(); } };
         $('.adm-list').onclick = async (e) => {
           const b = e.target.closest('[data-act]');
@@ -907,7 +961,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .ord-batal { background: #f3dad7; color: #8a2a20; }
   .ord-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; font-size: .92rem; }
   .ord-items li { display: flex; justify-content: space-between; gap: 12px; }
+  .ord-report { display: grid; gap: 10px; margin-bottom: 12px; }
+  .ord-report .st-stats { margin-bottom: 0; }
+  .ord-report .adm-sub { margin: 0; }
+  .ord-rep-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .ord-total { display: flex; justify-content: space-between; gap: 12px; border-top: 1px dashed var(--line); padding-top: 8px; }
+  .ord-profit { border-top: 0; padding-top: 0; }
   .ord-note { margin: 0; font-size: .88rem; white-space: pre-line; }
   .adm-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
   .adm-form { display: grid; gap: 14px; }
