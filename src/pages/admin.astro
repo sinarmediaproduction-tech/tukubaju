@@ -70,10 +70,33 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const imgUrl = (p) => sb.storage.from('product-images').getPublicUrl(p).data.publicUrl;
       const state = { user: null, cats: [], products: [], tab: 'produk' };
 
+      // Kerangka pemuatan: bentuknya mirip isi sebenarnya, jadi tidak ada loncatan layout saat data datang
+      const skel = (n = 4) => `<div class="adm-skel" aria-hidden="true"><div class="sk sk-h"></div>${'<div class="sk sk-r"></div>'.repeat(n)}</div>`;
+      // Animasi masuk untuk isi panel. Dipicu otomatis (lewat MutationObserver) saat isi #view diganti
+      // setelah pindah tab / buka editor, sehingga tiap fungsi render tidak perlu diubah satu per satu.
+      let wasSkel = false;
+      function enter(soft) {
+        const v = $('#view'); if (!v) return;
+        v.classList.remove('adm-in', 'adm-in-soft'); void v.offsetWidth;
+        v.classList.add(soft ? 'adm-in-soft' : 'adm-in');
+      }
+      function watchView() {
+        new MutationObserver(() => {
+          const v = $('#view'); if (!v) return;
+          const isSkel = !!v.querySelector(':scope > .adm-skel');
+          if (state.animNext) { state.animNext = false; enter(false); }
+          else if (wasSkel && !isSkel) enter(true);   // kerangka berganti isi asli
+          wasSkel = isSkel;
+        }).observe($('#view'), { childList: true });
+      }
+      const topNow = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      const markTab = (tab) => $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+
       // ---------------------------------------------------------------- login
       function renderLogin(msg = '', user = null) {
+        const fresh = !$('.adm-login', root);   // salah password: kartu tidak perlu muncul ulang
         root.innerHTML = `
-          <div class="adm-login">
+          <div class="adm-login${fresh ? ' adm-in' : ''}">
             <h1>Admin</h1>
             ${msg ? `<p class="adm-err">${esc(msg)}</p>` : ''}
             ${user
@@ -149,6 +172,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <main class="adm-wrap" id="view"></main>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
         $('#logout').addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); });
+        watchView();
         go(state.tab);
         refreshOrderBadge();
       }
@@ -159,9 +183,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       function go(tab) {
         if (!bolehTinggalkan()) return;
         state.dirty = false;
+        const changed = tab !== state.tab || !!ed || !$('#view').firstElementChild;
         if (ed) { ed.images.forEach((im) => im.url?.startsWith('blob:') && URL.revokeObjectURL(im.url)); ed = null; }
         state.tab = tab;
-        $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+        markTab(tab);
+        if (changed) { state.animNext = true; topNow(); }   // halaman baru mulai dari atas, dengan animasi masuk
         ({ pesanan: renderOrders, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
@@ -388,7 +414,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const b = e.target.closest('button'); if (!b) return;
           if (b.dataset.act === 'edit') {
             $$('#tabs .chip').forEach((t) => t.setAttribute('aria-pressed', t.dataset.tab === 'produk'));
-            state.tab = 'produk'; return openEditor(b.closest('.st-prod').dataset.id);
+            state.tab = 'produk'; markTab('produk'); return openEditor(b.closest('.st-prod').dataset.id);
           }
           if (b.dataset.s) { const { v } = vmap.get(b.closest('.st-var').dataset.vid); setStock(v, v.stock + (+b.dataset.s)); }
         };
@@ -420,10 +446,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       async function openEditor(id) {
         ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', base_price: '', cost_price: '', is_published: false, is_featured: false },
                variants: [], images: [], removedImgs: [], removedVariantIds: [] };
+        state.animNext = true; topNow();
         if (id) {
+          $('#view').innerHTML = skel(3);   // respon langsung terasa, data produk menyusul
           const { data: p, error } = await sb.from('products')
             .select('*, product_variants(*), product_images(*)').eq('id', id).single();
-          if (error) return toast(errMsg(error), true);
+          if (error) { toast(errMsg(error), true); ed = null; go(state.tab); return; }
           ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '',
                       base_price: p.base_price, cost_price: '', is_published: p.is_published, is_featured: p.is_featured };
           // Modal diambil dari daftar yang sudah dimuat (loadAll), bukan query terpisah: kalau query itu gagal,
@@ -780,7 +808,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       }
       async function renderOrders() {
         const view = $('#view');
-        view.innerHTML = '<p class="adm-sub">Memuat…</p>';
+        // Ganti filter/muat ulang: isi lama tetap tampil sampai data baru siap (tanpa berkedip)
+        if (!view.querySelector('.ord-report')) view.innerHTML = skel(4);
         const { data, error, noCost } = await withCost((cols) => {
           let q = sb.from('orders')
             .select(`id, code, status, note, source, created_at, order_items(${cols})`)
@@ -830,7 +859,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };
         $('#repMonth').onchange = (e) => { ordMonth.v = e.target.value; loadReport(); };
         loadReport();
-        $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { ordFilter.v = b.dataset.f; renderOrders(); } };
+        $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { ordFilter.v = b.dataset.f; $$('#ordFilter .chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); renderOrders(); } };
         $('.adm-list').onclick = async (e) => {
           const b = e.target.closest('[data-act]');
           if (!b) return;
@@ -896,10 +925,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
       // ---------------------------------------------------------------- pengaturan
       async function renderSettings() {
-        $('#view').innerHTML = '<p class="adm-sub">Memuat…</p>';
+        $('#view').innerHTML = skel(1);
         const { data: s, error } = await sb.from('store_settings').select('*').eq('id', 1).single();
         if (state.tab !== 'pengaturan') return; // sudah pindah tab selagi memuat
-        if (error) return toast(errMsg(error), true);
+        if (error) { $('#view').innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
         $('#view').innerHTML = `
           <div class="adm-top"><h2>Pengaturan toko</h2></div>
           <form id="sf" class="adm-form adm-card">
@@ -929,6 +958,21 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
 <style is:global>
   body.adm { background: var(--paper); }
+  /* ===== Transisi halus antar menu admin ===== */
+  @keyframes adm-in { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes adm-soft { from { opacity: .35; } to { opacity: 1; } }
+  @keyframes adm-fade { from { opacity: 0; } to { opacity: 1; } }
+  @keyframes adm-shine { to { background-position: -200% 0; } }
+  .adm-in { animation: adm-in .24s cubic-bezier(.2, .7, .2, 1); }
+  .adm-in-soft { animation: adm-soft .2s ease-out; }
+  /* "Memuat…" baru muncul kalau pemuatan lebih dari ±0,25 detik, jadi tidak berkedip saat cepat */
+  .adm-loading { animation: adm-fade .2s .25s both; }
+  .adm-skel { display: grid; gap: 10px; }
+  .sk { border-radius: 12px; background: linear-gradient(90deg, #ecebe5 30%, #f6f5f0 50%, #ecebe5 70%); background-size: 200% 100%; animation: adm-shine 1.3s linear infinite; }
+  .sk-h { height: 30px; width: 40%; margin-bottom: 8px; }
+  .sk-r { height: 68px; }
+  .adm-head .chip, .adm-acts .chip, .adm-top .chip { transition: background-color .18s, color .18s, border-color .18s, transform .1s; }
+  @media (prefers-reduced-motion: reduce) { .adm-in, .adm-in-soft, .adm-loading, .sk { animation: none !important; } }
   .adm-wrap { width: min(1080px, 100% - 32px); margin-inline: auto; padding-bottom: 80px; }
   /* Halaman login: kartu tepat di tengah layar (horizontal & vertikal) */
   #app:has(> .adm-login) { min-height: 100dvh; display: grid; place-items: center; padding: calc(16px + var(--sat)) 16px calc(16px + var(--sab)); }
