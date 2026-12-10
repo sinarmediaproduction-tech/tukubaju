@@ -179,3 +179,16 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 }
 #navbar.on { opacity: 1; transform: scaleX(.85); transition: transform 6s cubic-bezier(.1, .6, .2, 1); }
 #navbar.done { opacity: 0; transform: scaleX(1); transition: transform .2s ease, opacity .3s .2s ease; }
+
+/* Atribut hidden selalu menang, walau elemennya punya display sendiri */
+[hidden] { display: none !important; }
+
+/* Ikon keranjang di header */
+.head-r { display: flex; align-items: center; gap: 4px; }
+.cart-link { position: relative; display: grid; place-items: center; width: 44px; height: 44px; margin-right: -8px; border-radius: 999px; color: var(--ink); text-decoration: none; }
+.cart-link:hover { background: rgba(0,0,0,.05); }
+.cart-link svg { width: 24px; height: 24px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.cart-badge { position: absolute; top: 3px; right: 1px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--indigo); color: #fff; font: 700 .68rem/18px var(--font-body); text-align: center; }
+.cart-link.bump svg { animation: cart-bump .4s ease; }
+@keyframes cart-bump { 30% { transform: scale(1.25) rotate(-6deg); } 60% { transform: scale(.95); } }
+@media (min-width: 720px) { .cart-link { margin-right: -6px; } }

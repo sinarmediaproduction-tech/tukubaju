@@ -20,7 +20,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
 const variants = (p.product_variants ?? [])
   .filter((v) => v.is_active)
-  .map((v) => ({ size: v.size, color: v.color, hex: v.color_hex, stock: v.stock, price: v.price ?? p.base_price }));
+  .map((v) => ({ id: v.id, size: v.size, color: v.color, hex: v.color_hex, stock: v.stock, price: v.price ?? p.base_price }));
 const images = (p.product_images ?? [])
   .sort((a, b) => a.sort_order - b.sort_order)
   .map((i) => ({ url: imageUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
@@ -115,7 +115,12 @@ const config = {
           <strong id="barPrice">{rupiah(minPrice)}</strong>
           <span class="stock" id="stock" aria-live="polite">Pilih warna dan ukuran.</span>
         </div>
-        <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true" tabindex="-1">Pesan via WhatsApp</a>
+        <div class="bb-actions">
+          <button type="button" class="btn btn-cart" id="cartBtn" aria-disabled="true">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg><span>Keranjang</span>
+          </button>
+          <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true" tabindex="-1">Pesan via WhatsApp</a>
+        </div>
       </div>
 
       {p.description && <div class="desc">{p.description.split('\n').filter((l) => l.trim()).map((l) => <p>{l}</p>)}</div>}
@@ -149,6 +154,8 @@ const config = {
 
         const v = state.color && state.size ? find(state.color, state.size) : null;
         const wa = $('#waBtn');
+        const cartBtn = $('#cartBtn');
+        cartBtn.setAttribute('aria-disabled', v && v.stock > 0 ? 'false' : 'true');
         const setPrice = (n) => { $('#price').textContent = fmt(n); $('#barPrice').textContent = fmt(n); };
         if (v && v.stock > 0) {
           setPrice(v.price);
@@ -209,6 +216,24 @@ const config = {
         try { await navigator.clipboard.writeText(cfg.link); flash($('#copyBtn'), 'Tersalin'); }
         catch (e) { prompt('Salin link produk:', cfg.link); }
       });
+      // Keranjang: tambah varian terpilih (maks. sebanyak stok)
+      const note = (msg, withLink) => {
+        const el = $('#stock');
+        el.textContent = msg;
+        if (withLink) { const a = document.createElement('a'); a.href = '/keranjang'; a.textContent = ' Lihat keranjang'; a.className = 'cart-go'; el.appendChild(a); }
+      };
+      $('#cartBtn').addEventListener('click', () => {
+        const btn = $('#cartBtn');
+        const v = state.color && state.size ? find(state.color, state.size) : null;
+        if (!v || v.stock <= 0) {
+          note(!state.color && colorBtns.length ? 'Pilih warna dulu.' : !state.size ? 'Pilih ukuran dulu.' : 'Kombinasi ini sedang habis.');
+          return;
+        }
+        const r = window.tkCart.add(v.id, 1, v.stock);
+        if (r.ok) { flash(btn, 'Ditambahkan ✓'); note(`Di keranjang: ${r.q} pcs.`, true); }
+        else if (r.reason === 'full') note(`Keranjang penuh (maks. ${window.tkCart.MAX_LINES} jenis). Pesan dulu yang ada.`, true);
+        else note(`Jumlah di keranjang sudah sebanyak stok (${r.q} pcs).`, true);
+      });
       $('#waBtn').addEventListener('click', (e) => {
         if (e.currentTarget.getAttribute('aria-disabled') === 'true') e.preventDefault();
       });
@@ -218,7 +243,7 @@ const config = {
 </Base>
 
 <style>
-  .detail { display: grid; gap: 14px; padding-top: 6px; padding-bottom: calc(84px + var(--sab)); }
+  .detail { display: grid; gap: 14px; padding-top: 6px; padding-bottom: calc(124px + var(--sab)); }
   .stage { position: relative; }
   .track {
     view-transition-name: product-img; /* foto kartu di katalog meluncur jadi galeri */
@@ -255,19 +280,25 @@ const config = {
   /* Bar pesan menempel di bawah layar HP */
   .buybar {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
-    display: flex; align-items: center; gap: 12px;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px;
     padding: 8px var(--gutter) calc(8px + var(--sab));
     background: rgba(255,255,255,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
   }
-  .bb-info { display: grid; gap: 0; min-width: 0; flex: 0 1 44%; line-height: 1.25; }
+  .bb-info { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; flex: 1 1 100%; line-height: 1.25; }
   .bb-info strong { font-family: var(--font-head); font-size: 1rem; }
   .stock { margin: 0; color: var(--muted); font-size: .74rem; }
-  .buybar .btn { flex: 1; padding: 0 14px; white-space: nowrap; }
+  .bb-actions { display: flex; gap: 8px; flex: 1 1 100%; }
+  .buybar .btn { padding: 0 14px; white-space: nowrap; }
+  .buybar .btn-wa { flex: 1.35 1 0; }
   .buybar .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); }
+  .buybar .btn-cart { flex: 1 1 0; background: var(--surface); color: var(--indigo); box-shadow: inset 0 0 0 1.5px var(--indigo); }
+  .buybar .btn-cart[aria-disabled="true"] { background: var(--surface); color: var(--muted); box-shadow: inset 0 0 0 1.5px var(--line); pointer-events: auto; }
+  .btn-cart svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; }
+  :global(.cart-go) { color: var(--indigo); font-weight: 600; white-space: nowrap; }
 
   .desc { border-top: 1px solid var(--line); padding-top: 14px; max-width: 62ch; font-size: .9rem; }
   .desc p { margin: 0 0 .6em; }
-  :global(.site-foot) { padding-bottom: calc(76px + var(--sab)); margin-top: 24px; }
+  :global(.site-foot) { padding-bottom: calc(116px + var(--sab)); margin-top: 24px; }
 
   /* Tablet & layar lebar: dua kolom, info menempel saat digulir */
   @media (min-width: 720px) {
@@ -288,7 +319,9 @@ const config = {
     .thumb img { width: 100%; height: 100%; object-fit: cover; }
     .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; }
     .bb-info strong { display: none; }
-    .bb-info { flex: none; }
+    .bb-info { flex: none; display: block; }
+    .bb-actions { display: grid; gap: 10px; }
+    .buybar .btn-wa, .buybar .btn-cart { flex: none; }
     .stock { font-size: .95rem; }
     .buybar .btn { width: 100%; }
     :global(.site-foot) { padding-bottom: 36px; margin-top: 80px; }

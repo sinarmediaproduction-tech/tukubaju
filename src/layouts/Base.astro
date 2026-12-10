@@ -41,16 +41,61 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
     <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" /></noscript>
     <!-- Pindah halaman tanpa muat ulang total: header, font, dan CSS tidak dimuat ulang -->
     <ClientRouter />
+    <script is:inline>
+      // Keranjang: disimpan di HP pembeli (localStorage), hanya [{v: id varian, q: jumlah}].
+      // Harga, stok, dan foto selalu diambil terbaru dari server saat keranjang dibuka.
+      (() => {
+        if (window.tkCart) return;
+        const KEY = 'tk-cart-v1', MAX_LINES = 15, MAX_QTY = 20;
+        const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+        const clean = (a) => (Array.isArray(a) ? a : [])
+          .filter((x) => x && UUID.test(x.v) && Number.isInteger(x.q) && x.q > 0)
+          .slice(0, MAX_LINES).map((x) => ({ v: x.v, q: Math.min(x.q, MAX_QTY) }));
+        let mem = [];  // cadangan kalau localStorage diblokir (mis. mode privat tertentu)
+        const read = () => { try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return mem; } };
+        const fire = () => document.dispatchEvent(new CustomEvent('tk:cart'));
+        const write = (items) => { mem = items; try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {} fire(); };
+        window.tkCart = {
+          MAX_QTY, MAX_LINES,
+          items: read,
+          count: () => read().reduce((n, i) => n + i.q, 0),
+          // max = batas jumlah (stok). Hasil: { ok, q, reason: 'full' | 'max' }
+          add(v, q = 1, max = MAX_QTY) {
+            const items = read(), cur = items.find((i) => i.v === v), cap = Math.min(max, MAX_QTY);
+            if (!cur && items.length >= MAX_LINES) return { ok: false, reason: 'full' };
+            const next = (cur ? cur.q : 0) + q;
+            if (cur && cur.q >= cap) return { ok: false, reason: 'max', q: cur.q };
+            const qty = Math.min(next, cap);
+            write(cur ? items.map((i) => (i.v === v ? { v, q: qty } : i)) : [...items, { v, q: qty }]);
+            return { ok: true, q: qty };
+          },
+          setQty(v, q) {
+            if (q <= 0) return this.remove(v);
+            write(read().map((i) => (i.v === v ? { v, q: Math.min(q, MAX_QTY) } : i)));
+          },
+          remove: (v) => write(read().filter((i) => i.v !== v)),
+          clear: () => write([]),
+        };
+        // Keranjang diubah dari tab lain
+        addEventListener('storage', (e) => { if (e.key === KEY) fire(); });
+      })();
+    </script>
   </head>
   <body class:list={[{ 'has-tabbar': tabbar }]}>
     <header class="site-head">
       <div class="wrap">
         <a class="brand" href="/" data-astro-prefetch="viewport">{s.store_name}</a>
+        <div class="head-r">
         <nav class="site-nav" aria-label="Navigasi utama">
           <a href="/" data-astro-prefetch="viewport" aria-current={path === '/' ? 'page' : undefined}>Beranda</a>
           <a href="/katalog" data-astro-prefetch="viewport" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>Katalog</a>
           <a class="nav-wa" href={waLink} target="_blank" rel="noopener">Chat WhatsApp</a>
         </nav>
+        <a class="cart-link" href="/keranjang" data-astro-prefetch="viewport" aria-label="Keranjang">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5" /></svg>
+          <span class="cart-badge" data-cart-count hidden></span>
+        </a>
+        </div>
       </div>
     </header>
     {!supabaseConfigured && (
@@ -118,6 +163,24 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
         });
         document.addEventListener('astro:page-load', sync);
         sync();
+
+        // Angka di ikon keranjang. Elemennya diganti tiap pindah halaman, jadi disinkronkan ulang
+        // tepat setelah tukar halaman (sebelum tampil) dan saat keranjang berubah.
+        const syncCart = () => {
+          const n = window.tkCart.count();
+          document.querySelectorAll('[data-cart-count]').forEach((b) => { b.textContent = n > 99 ? '99+' : String(n); b.hidden = n === 0; });
+          document.querySelectorAll('.cart-link').forEach((a) => a.setAttribute('aria-label', n ? `Keranjang, ${n} barang` : 'Keranjang'));
+        };
+        let lastN = window.tkCart.count();
+        document.addEventListener('tk:cart', () => {
+          syncCart();
+          const n = window.tkCart.count();
+          if (n > lastN) document.querySelectorAll('.cart-link').forEach((a) => { a.classList.remove('bump'); void a.offsetWidth; a.classList.add('bump'); });
+          lastN = n;
+        });
+        document.addEventListener('astro:after-swap', syncCart);
+        document.addEventListener('astro:page-load', syncCart);
+        syncCart();
 
         // Foto kartu yang diketuk meluncur jadi foto detail (nama hanya dipasang saat diketuk,
         // supaya ratusan kartu tidak ikut dipotret oleh view transition)
