@@ -52,8 +52,8 @@ const config = {
         <button type="button" class="chip" id="copyBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg><span>Salin link</span>
         </button>
-        <button type="button" class="chip chip-wa" id="shareBtn">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg><span>Bagikan</span>
+        <button type="button" class="chip chip-wa" id="shareBtn" aria-label="Bagikan foto produk ke Status WhatsApp">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg><span>Status WA</span>
         </button>
       </div>
     </div>
@@ -177,7 +177,10 @@ const config = {
 
       // Galeri geser (swipe) dengan penanda posisi
       const track = $('#track');
+      let cur = 0;
       function mark(i) {
+        cur = i;
+        warmShare();
         $$('.thumb').forEach((t) => t.setAttribute('aria-pressed', +t.dataset.i === i));
         $$('.dot').forEach((d, k) => d.classList.toggle('on', k === i));
         if ($('#imgCount')) $('#imgCount').textContent = `${i + 1} / ${cfg.images.length}`;
@@ -202,15 +205,74 @@ const config = {
       }));
       sizeBtns.forEach((b) => b.addEventListener('click', () => { state.size = b.dataset.size; render(); }));
       $$('.thumb').forEach((t) => t.addEventListener('click', () => showImage(+t.dataset.i)));
-      // Bagikan link produk (mis. ke Status WhatsApp lewat menu bagikan HP)
-      const shareText = () => `${cfg.name} - ${$('#price').textContent}\n${cfg.link}`;
+      // Bagikan ke Status WhatsApp: kirim FOTO yang sedang tampil + teks lewat menu bagikan HP,
+      // lalu pilih "Status Saya" di WhatsApp. (Web tidak bisa langsung posting ke Status.)
       const flash = (btn, t) => { const l = btn.querySelector('span'), old = l.textContent; l.textContent = t; setTimeout(() => (l.textContent = old), 1800); };
-      $('#shareBtn').addEventListener('click', async () => {
-        if (navigator.share) {
-          try { await navigator.share({ title: cfg.name, text: shareText() }); } catch (e) { /* dibatalkan */ }
-        } else {
-          window.open('https://wa.me/?text=' + encodeURIComponent(shareText()), '_blank', 'noopener');
+      const shareBtn = $('#shareBtn');
+      const inStock = cfg.variants.filter((v) => v.stock > 0);
+      const uniq = (a) => [...new Set(a)];
+      const shareText = () => {
+        const sel = state.color && state.size ? find(state.color, state.size) : null;
+        const price = fmt(sel && sel.stock > 0 ? sel.price : cfg.minPrice);
+        const lines = [cfg.name, (sel ? '' : 'Mulai ') + price];
+        const sz = uniq(inStock.filter((v) => !state.color || v.color === state.color).map((v) => v.size));
+        const col = uniq(inStock.map((v) => v.color));
+        if (sz.length) lines.push('Ukuran: ' + sz.join(', '));
+        if (col.length) lines.push('Warna: ' + col.join(', '));
+        lines.push('', 'Pesan di sini: ' + cfg.link);
+        return lines.join('\n');
+      };
+      // Foto diubah ke JPEG (maks. 1280px) agar diterima WhatsApp & ukuran kecil
+      const files = new Map();
+      function loadFile(i) {
+        if (!files.has(i)) {
+          files.set(i, (async () => {
+            const res = await fetch(cfg.images[i].url, { mode: 'cors' });
+            if (!res.ok) throw new Error('gagal ambil foto');
+            const blob = await res.blob();
+            let out = blob;
+            try {
+              const bmp = await createImageBitmap(blob);
+              const k = Math.min(1, 1280 / Math.max(bmp.width, bmp.height));
+              const cv = document.createElement('canvas');
+              cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+              cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+              out = await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no()), 'image/jpeg', 0.88));
+            } catch (e) { /* pakai file asli */ }
+            const ext = out.type === 'image/jpeg' ? 'jpg' : (out.type.split('/')[1] || 'jpg');
+            const slug = cfg.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'produk';
+            return new File([out], `${slug}.${ext}`, { type: out.type });
+          })().catch((e) => { files.delete(i); throw e; }));
         }
+        return files.get(i);
+      }
+      // Siapkan foto lebih dulu supaya menu bagikan langsung terbuka saat ditekan
+      let warmTimer;
+      function warmShare() {
+        if (!navigator.canShare) return;
+        clearTimeout(warmTimer);
+        warmTimer = setTimeout(() => loadFile(cur).catch(() => {}), 400);
+      }
+      warmShare();
+      shareBtn.addEventListener('click', async () => {
+        if (shareBtn.dataset.busy) return;
+        shareBtn.dataset.busy = '1';
+        const text = shareText();
+        try {
+          let file = null;
+          try { file = await loadFile(cur); } catch (e) { /* lanjut tanpa foto */ }
+          if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
+            try { await navigator.share({ files: [file], text, title: cfg.name }); }
+            catch (e) { if (e && e.name !== 'AbortError') throw e; }
+          } else if (navigator.share) {
+            try { await navigator.share({ title: cfg.name, text }); } catch (e) { /* dibatalkan */ }
+            if (!file) flash(shareBtn, 'Tanpa foto');
+          } else {
+            window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+          }
+        } catch (e) {
+          window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+        } finally { delete shareBtn.dataset.busy; }
       });
       $('#copyBtn').addEventListener('click', async () => {
         try { await navigator.clipboard.writeText(cfg.link); flash($('#copyBtn'), 'Tersalin'); }
