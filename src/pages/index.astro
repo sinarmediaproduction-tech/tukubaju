@@ -10,6 +10,8 @@ const [{ data: cats }, { data: featured }] = await Promise.all([
     .order('created_at', { ascending: false })
     .limit(8),
 ]);
+// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 <Base>
   <section class="hero wrap">

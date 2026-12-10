@@ -160,9 +160,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (b.dataset.act === 'del') {
             if (!confirm(`Hapus "${p.name}" beserta varian dan fotonya? Tidak bisa dibatalkan.`)) return;
             const paths = (p.product_images || []).map((i) => i.storage_path);
-            if (paths.length) await sb.storage.from('product-images').remove(paths);
             const { error } = await sb.from('products').delete().eq('id', id);
             if (error) return toast(errMsg(error), true);
+            if (paths.length) await sb.storage.from('product-images').remove(paths);
             toast('Produk dihapus'); await loadAll(); renderProducts();
           }
         };
@@ -272,6 +272,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           $('#g-color').value = ''; $$('#g-sizes .chip').forEach((b) => b.setAttribute('aria-pressed', 'false'));
           renderVariants();
         };
+        // Enter di kolom pembuat varian = "Buat varian"; di kolom lain jangan menyimpan produk
+        form.addEventListener('keydown', (e) => {
+          if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
+          e.preventDefault();
+          if (e.target.closest('.adm-gen')) $('#g-make').click();
+        });
         $('#v-add').onclick = () => { collect(); ed.variants.push({ id: null, size: '', color: '', color_hex: '#1f2937', price: null, stock: 0, is_active: true }); renderVariants(); };
         $('#vbox').onclick = (e) => {
           const b = e.target.closest('[data-rm]'); if (!b) return;
@@ -340,11 +346,21 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const c = document.createElement('canvas');
         c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
         c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
-        for (const q of [0.85, 0.7, 0.5]) {
-          const blob = await new Promise((res) => c.toBlob(res, 'image/webp', q));
-          if (blob && blob.size < 1.9 * 1024 * 1024) return blob;
+        // Browser yang tidak bisa membuat WebP (mis. Safari/iOS) diam-diam menghasilkan PNG,
+        // jadi periksa hasilnya dan pakai JPEG kalau perlu.
+        for (const type of ['image/webp', 'image/jpeg']) {
+          if (type === 'image/jpeg') {
+            const g = c.getContext('2d');
+            g.globalCompositeOperation = 'destination-over'; // latar putih untuk foto transparan
+            g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
+          }
+          for (const q of [0.85, 0.7, 0.5]) {
+            const blob = await new Promise((res) => c.toBlob(res, type, q));
+            if (!blob || blob.type !== type) break;
+            if (blob.size < 1.9 * 1024 * 1024) return blob;
+          }
         }
-        throw new Error(`Foto "${file.name}" terlalu besar.`);
+        throw new Error(`Foto "${file.name}" gagal diproses atau terlalu besar.`);
       }
 
       async function save() {
@@ -394,8 +410,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
           // Foto: hapus yang dibuang, upload yang baru, simpan urutan
           if (ed.removedImgs.length) {
-            await sb.storage.from('product-images').remove(ed.removedImgs.map((i) => i.path));
             const { error } = await sb.from('product_images').delete().in('id', ed.removedImgs.map((i) => i.id)); if (error) throw error;
+            await sb.storage.from('product-images').remove(ed.removedImgs.map((i) => i.path));
             ed.removedImgs = [];
           }
           for (let i = 0; i < ed.images.length; i++) {
@@ -405,8 +421,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             } else {
               btn.textContent = `Mengupload foto ${i + 1}/${ed.images.length}…`;
               const blob = await compress(im.file);
-              const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.webp`;
-              const up = await sb.storage.from('product-images').upload(path, blob, { contentType: 'image/webp', cacheControl: '31536000' });
+              const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+              const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+              const up = await sb.storage.from('product-images').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
               if (up.error) throw up.error;
               const { data, error } = await sb.from('product_images')
                 .insert({ product_id: id, storage_path: path, alt: row.name, color: im.color || null, sort_order: i }).select('id').single();
@@ -443,6 +460,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('#cadd').onsubmit = async (e) => {
           e.preventDefault(); const f = new FormData(e.target);
           const name = f.get('name').trim(); if (!name) return;
+          if (!slugify(name)) return toast('Nama kategori harus mengandung huruf atau angka.', true);
           const { error } = await sb.from('categories').insert({ name, slug: slugify(name), sort_order: +f.get('sort_order') || 0 });
           if (error) return toast(errMsg(error), true);
           toast('Kategori ditambah'); await loadAll(); renderCats();
@@ -466,6 +484,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       async function renderSettings() {
         $('#view').innerHTML = '<p class="adm-sub">Memuat…</p>';
         const { data: s, error } = await sb.from('store_settings').select('*').eq('id', 1).single();
+        if (state.tab !== 'pengaturan') return; // sudah pindah tab selagi memuat
         if (error) return toast(errMsg(error), true);
         $('#view').innerHTML = `
           <div class="adm-top"><h2>Pengaturan toko</h2></div>
@@ -479,9 +498,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           </form>`;
         $('#sf').onsubmit = async (e) => {
           e.preventDefault(); const f = new FormData(e.target);
+          let ig = f.get('instagram_url').trim();
+          if (ig && !/^https?:\/\//i.test(ig)) ig = 'https://' + ig.replace(/^\/+/, '');
           const { error } = await sb.from('store_settings').update({
             store_name: f.get('store_name').trim(), whatsapp_number: f.get('whatsapp_number').replace(/\D/g, ''),
-            wa_message_template: f.get('wa_message_template'), instagram_url: f.get('instagram_url').trim() || null,
+            wa_message_template: f.get('wa_message_template'), instagram_url: ig || null,
           }).eq('id', 1);
           toast(error ? errMsg(error) : 'Pengaturan tersimpan (tampil di situs dalam ±2 menit)', !!error);
         };

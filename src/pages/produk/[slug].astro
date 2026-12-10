@@ -13,6 +13,8 @@ const { data: p, error } = await supabase
 
 if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
 if (!p) return Astro.rewrite('/404');
+// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 
 const s = await getSettings();
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
@@ -35,6 +37,7 @@ const config = {
   variants, images,
   wa: s.whatsapp_number,
   template: s.wa_message_template,
+  minPrice,
   name: p.name,
   link: Astro.url.href,
 };
@@ -126,7 +129,9 @@ const config = {
           wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
         } else {
-          $('#stock').textContent = v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
+          $('#price').textContent = fmt(cfg.minPrice);
+          const soldOut = !cfg.variants.some((x) => x.stock > 0);
+          $('#stock').textContent = soldOut ? 'Stok habis.' : v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
           wa.href = '#'; wa.setAttribute('aria-disabled', 'true'); wa.setAttribute('tabindex', '-1');
         }
       }

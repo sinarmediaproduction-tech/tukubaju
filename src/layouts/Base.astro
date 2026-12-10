@@ -8,8 +8,8 @@ const s = await getSettings();
 const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
 const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
 const path = Astro.url.pathname;
-// Halaman boleh di-cache sebentar di Cloudflare supaya hemat kuota Supabase
-Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
+// WhatsApp butuh alamat gambar lengkap, dan tidak menampilkan SVG
+const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).href : null;
 ---
 <!doctype html>
 <html lang="id">
@@ -22,8 +22,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
     <meta property="og:description" content={desc} />
     <meta property="og:type" content="website" />
     <meta property="og:url" content={Astro.url.href} />
-    {image && <meta property="og:image" content={image} />}
-    <meta name="twitter:card" content={image ? 'summary_large_image' : 'summary'} />
+    {ogImage && <meta property="og:image" content={ogImage} />}
+    <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />

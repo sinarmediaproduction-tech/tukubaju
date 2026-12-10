@@ -109,5 +109,5 @@ Pemasangan (sekali saja):
 Catatan:
 - Foto otomatis dikecilkan (maks 1400px) dan diubah ke WebP sebelum diupload ke bucket `product-images`.
 - Foto pertama menjadi sampul; geser dengan tombol panah. Isi kolom warna foto agar foto ikut berganti saat pembeli memilih warna itu.
-- Foto di situs masih memakai gambar dummy selama `USE_DUMMY_IMAGES = true` di `src/lib/supabase.ts`. Ubah ke `false` setelah foto asli diupload.
+- Produk tanpa foto memakai gambar dummy. Set `USE_DUMMY_IMAGES = true` di `src/lib/supabase.ts` kalau ingin semua foto dummy.
 - Halaman `/admin` tidak diindeks mesin pencari dan hanya bisa menulis data kalau akun terdaftar di tabel `admins`.

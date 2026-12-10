@@ -35,8 +35,8 @@ export const supabase = createClient(
   { auth: { persistSession: false } }
 );
 
-/** Ganti ke false kalau foto produk asli sudah diupload ke Supabase Storage */
-export const USE_DUMMY_IMAGES = true;
+/** Ganti ke true untuk memaksa semua foto memakai gambar dummy (produk tanpa foto selalu dummy) */
+export const USE_DUMMY_IMAGES: boolean = false;
 export const DUMMY_IMG = '/dummy.svg';
 
 export const imageUrl = (path?: string | null) =>

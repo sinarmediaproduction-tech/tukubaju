@@ -31,6 +31,8 @@ const link = (key: string, val: string) => {
   return '/katalog' + (s ? `?${s}` : '');
 };
 const activeCat = cats?.find((c) => c.slug === kategori);
+// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
+Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 <Base title={activeCat ? activeCat.name : 'Katalog'}>
   <div class="wrap head">
