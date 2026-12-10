@@ -174,9 +174,9 @@ const config = {
       <section class="steps-box">
         <h2>Cara pesan</h2>
         <ol>
-          <li>Pilih warna dan ukuran.</li>
-          <li>Tekan <b>Keranjang</b> untuk beli beberapa barang, atau <b>Pesan via WhatsApp</b> untuk langsung.</li>
-          <li>Lanjutkan ke chat WhatsApp untuk konfirmasi pesanan.</li>
+          <li><span>Pilih warna dan ukuran.</span></li>
+          <li><span>Tekan <b>Keranjang</b> untuk beli beberapa barang, atau <b>Pesan via WhatsApp</b> untuk langsung.</span></li>
+          <li><span>Lanjutkan ke chat WhatsApp untuk konfirmasi pesanan.</span></li>
         </ol>
       </section>
     </div>
@@ -463,7 +463,8 @@ const config = {
   .avail button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
   .hint { margin: 8px 0 0; color: var(--muted); font-size: .78rem; }
   .steps-box ol { list-style: none; counter-reset: step; margin: 0; padding: 0; display: grid; gap: 14px; font-size: .9rem; color: var(--muted); }
-  .steps-box li { counter-increment: step; display: grid; grid-template-columns: 26px 1fr; gap: 12px; align-items: start; line-height: 1.5; }
+  .steps-box li { counter-increment: step; display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 12px; align-items: start; line-height: 1.5; }
+  .steps-box li span { padding-top: 2px; }
   .steps-box li::before { content: counter(step); width: 26px; height: 26px; border-radius: 50%; background: var(--ink); color: #fff; font: 600 .78rem/26px var(--font-body); text-align: center; }
   .steps-box b { color: var(--ink); font-weight: 600; }
   .related { grid-column: 1 / -1; margin-top: 32px; }
