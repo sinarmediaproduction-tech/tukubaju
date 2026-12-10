@@ -71,6 +71,8 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 .tabbar a[aria-current="page"] { color: var(--indigo); font-weight: 600; }
 .tabbar a[aria-current="page"]::before { content: ''; position: absolute; top: 0; left: 50%; width: 22px; height: 2px; margin-left: -11px; border-radius: 0 0 2px 2px; background: var(--indigo); }
 .tabbar svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.tabbar .tab-ico { position: relative; display: grid; place-items: center; }
+.tabbar .cart-badge { top: -5px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px; font-size: .62rem; line-height: 16px; }
 @media (min-width: 720px) { .tabbar { display: none; } }
 
 /* Footer */

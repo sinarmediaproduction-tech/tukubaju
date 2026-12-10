@@ -128,8 +128,11 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
         <a href="/katalog#cari" data-astro-prefetch="viewport">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>Cari
         </a>
-        <a href={waLink} target="_blank" rel="noopener">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.5L4 20.5z" /></svg>Chat
+        <a href="/keranjang" data-astro-prefetch="viewport" aria-current={path.startsWith('/keranjang') ? 'page' : undefined}>
+          <span class="tab-ico">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5" /></svg>
+            <span class="cart-badge" data-cart-count hidden></span>
+          </span>Keranjang
         </a>
       </nav>
     )}
