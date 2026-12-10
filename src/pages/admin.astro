@@ -116,7 +116,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const [c, p] = await Promise.all([
           sb.from('categories').select('*').order('sort_order'),
           sb.from('products')
-            .select('id, name, slug, base_price, is_published, is_featured, category_id, created_at, product_variants(stock, is_active), product_images(storage_path, sort_order)')
+            .select('id, name, slug, base_price, is_published, is_featured, category_id, created_at, product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, sort_order)')
             .order('created_at', { ascending: false }),
         ]);
         if (c.error || p.error) toast(errMsg(c.error || p.error), true);
@@ -130,6 +130,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <strong class="adm-title">Admin</strong>
             <nav class="chips" id="tabs">
               <button class="chip" data-tab="produk">Produk</button>
+              <button class="chip" data-tab="stok">Stok</button>
               <button class="chip" data-tab="kategori">Kategori</button>
               <button class="chip" data-tab="pengaturan">Pengaturan</button>
             </nav>
@@ -150,7 +151,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (ed) { ed.images.forEach((im) => im.url?.startsWith('blob:') && URL.revokeObjectURL(im.url)); ed = null; }
         state.tab = tab;
         $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
-        ({ produk: renderProducts, kategori: renderCats, pengaturan: renderSettings })[tab]();
+        ({ produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
       // ---------------------------------------------------------------- produk: daftar
@@ -224,6 +225,163 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             if (paths.length) await sb.storage.from('product-images').remove(paths);
             toast('Produk dihapus'); await loadAll(); renderProducts();
           }
+        };
+      }
+
+      // ---------------------------------------------------------------- stok
+      // Batas "menipis" sama dengan penanda "Sisa N, segera pesan" di halaman produk
+      const LOW = 3;
+      const stStatus = (n) => (n <= 0 ? 'out' : n <= LOW ? 'low' : 'ok');
+      const sizeIdx = (s) => (SIZES.indexOf(s) + 99) % 99;
+      const activeVars = (p) => (p.product_variants || []).filter((v) => v.is_active)
+        .sort((a, b) => a.color.localeCompare(b.color) || sizeIdx(a.size) - sizeIdx(b.size));
+      // Cegah rumus Excel/Sheets (=, +, -, @) dari nama produk saat CSV dibuka
+      const csvCell = (c) => { let t = String(c ?? ''); if (/^[=+\-@\t\r]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+
+      function renderStok() {
+        state.sf ||= 'semua'; state.ss ||= 'terbaru'; state.sq ||= '';
+        const vmap = new Map();   // id varian -> { p, v }
+        state.products.forEach((p) => activeVars(p).forEach((v) => { v._saved ??= v.stock; vmap.set(v.id, { p, v }); }));
+        const withVars = state.products.filter((p) => activeVars(p).length);
+        const total = (p) => activeVars(p).reduce((a, v) => a + v.stock, 0);
+        const sorted = withVars.slice();
+        if (state.ss === 'terendah') sorted.sort((a, b) => total(a) - total(b));
+        else if (state.ss === 'terbanyak') sorted.sort((a, b) => total(b) - total(a));
+        else if (state.ss === 'nama') sorted.sort((a, b) => a.name.localeCompare(b.name));
+
+        const vRowHtml = (p, v) => {
+          const s = stStatus(v.stock);
+          return `<li class="st-var st-${s}" data-vid="${v.id}" data-s="${s}" data-t="${esc((p.name + ' ' + v.color + ' ' + v.size).toLowerCase())}">
+            <span class="st-name"><i style="background:${esc(v.color_hex || '#ddd')}"></i><span>${esc(v.color)} · ${esc(v.size)}</span><span class="st-badge">${s === 'out' ? 'Habis' : 'Menipis'}</span></span>
+            <div class="st-qty" role="group" aria-label="Stok ${esc(p.name)} ${esc(v.color)} ${esc(v.size)}">
+              <button type="button" data-s="-1" aria-label="Kurangi stok">−</button>
+              <input class="st-in" type="number" inputmode="numeric" min="0" max="99999" step="1" value="${v.stock}" aria-label="Jumlah stok">
+              <button type="button" data-s="1" aria-label="Tambah stok">+</button>
+            </div></li>`;
+        };
+        const groupHtml = (p) => {
+          const vs = activeVars(p), cover = (p.product_images || []).slice().sort((a, b) => a.sort_order - b.sort_order)[0];
+          return `<section class="st-prod" data-id="${p.id}">
+            <header class="st-head">
+              <div class="adm-thumb">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy" decoding="async">` : ''}</div>
+              <div class="adm-main"><strong>${esc(p.name)}</strong>
+                <span class="adm-sub">${vs.length} varian · total <b class="st-total">${total(p)}</b> pcs${p.is_published ? '' : ' · <span class="adm-bad">Draft</span>'}</span></div>
+              <button type="button" class="chip" data-act="edit">Edit produk</button>
+            </header>
+            <ul class="st-vars">${vs.map((v) => vRowHtml(p, v)).join('')}</ul></section>`;
+        };
+
+        const statsHtml = () => {
+          const all = [...vmap.values()];
+          const units = all.reduce((a, { v }) => a + v.stock, 0);
+          const value = all.reduce((a, { p, v }) => a + v.stock * (v.price ?? p.base_price), 0);
+          const out = all.filter(({ v }) => v.stock <= 0).length, low = all.filter(({ v }) => v.stock > 0 && v.stock <= LOW).length;
+          return `<div class="st-card"><span>Total stok</span><strong>${units} pcs</strong></div>
+            <div class="st-card"><span>Nilai stok (harga jual)</span><strong>${rp(value)}</strong></div>
+            <div class="st-card ${low ? 'warn' : ''}"><span>Varian menipis (1–${LOW})</span><strong>${low}</strong></div>
+            <div class="st-card ${out ? 'bad' : ''}"><span>Varian habis</span><strong>${out}</strong></div>`;
+        };
+        const chipsHtml = () => {
+          const all = [...vmap.values()], c = (s) => all.filter(({ v }) => stStatus(v.stock) === s).length;
+          const n = { semua: all.length, menipis: c('low'), habis: c('out'), aman: c('ok') };
+          return [['semua', 'Semua'], ['menipis', 'Menipis'], ['habis', 'Habis'], ['aman', 'Aman']]
+            .map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${state.sf === k}">${t} (${n[k]})</button>`).join('');
+        };
+
+        $('#view').innerHTML = `
+          <div class="adm-top"><h2>Stok <span class="adm-sub">(${withVars.length} produk)</span></h2>
+            <span class="st-actions"><button type="button" class="chip" id="st-refresh">Muat ulang</button><button type="button" class="chip" id="st-csv">Unduh CSV</button></span></div>
+          <div class="st-stats" id="st-stats">${statsHtml()}</div>
+          <div class="st-tools">
+            <input id="st-q" class="adm-search" type="search" placeholder="Cari produk, warna, atau ukuran" aria-label="Cari stok" value="${esc(state.sq)}">
+            <select id="st-sort" class="st-sort" aria-label="Urutkan">
+              ${[['terbaru', 'Terbaru'], ['terendah', 'Stok terendah'], ['terbanyak', 'Stok terbanyak'], ['nama', 'Nama A–Z']]
+                .map(([k, t]) => `<option value="${k}" ${state.ss === k ? 'selected' : ''}>${t}</option>`).join('')}
+            </select>
+          </div>
+          <div class="adm-filters" id="st-chips" role="group" aria-label="Filter stok">${chipsHtml()}</div>
+          <div class="st-list" id="st-list">${sorted.map(groupHtml).join('') || '<p class="empty">Belum ada produk dengan varian aktif.</p>'}</div>
+          <p class="empty" id="st-empty" hidden>Tidak ada varian yang cocok.</p>
+          ${withVars.length < state.products.length ? `<p class="adm-sub">${state.products.length - withVars.length} produk tanpa varian aktif tidak ditampilkan.</p>` : ''}`;
+
+        // Saring di browser, tanpa permintaan ke server
+        const saring = () => {
+          state.sq = $('#st-q').value;
+          const q = state.sq.trim().toLowerCase(), want = { menipis: 'low', habis: 'out', aman: 'ok' }[state.sf];
+          let shown = 0;
+          $$('.st-prod').forEach((g) => {
+            let n = 0;
+            $$('.st-var', g).forEach((r) => {
+              const ok = r.dataset.t.includes(q) && (!want || r.dataset.s === want);
+              r.hidden = !ok; if (ok) n++;
+            });
+            g.hidden = n === 0; shown += n;
+          });
+          $('#st-empty').hidden = shown > 0 || withVars.length === 0;
+          $('#st-chips').innerHTML = chipsHtml();
+          $('#st-csv').textContent = `Unduh CSV (${shown})`;
+        };
+        $('#st-q').oninput = saring;
+        $('#st-sort').onchange = (e) => { state.ss = e.target.value; renderStok(); };
+        $('#st-chips').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { state.sf = b.dataset.f; saring(); } };
+        saring();
+
+        // Perbarui satu baris + ringkasan tanpa menggambar ulang (posisi gulir tetap)
+        const paint = (id) => {
+          const { v, p } = vmap.get(id) || {}; if (!v) return;
+          const row = $(`.st-var[data-vid="${id}"]`); if (!row || !row.isConnected) return;
+          const s = stStatus(v.stock);
+          row.className = `st-var st-${s}${v.stock !== v._saved ? ' st-pending' : ''}`;
+          row.dataset.s = s;
+          row.querySelector('.st-badge').textContent = s === 'out' ? 'Habis' : 'Menipis';
+          const inp = row.querySelector('.st-in'); if (document.activeElement !== inp || +inp.value !== v.stock) inp.value = v.stock;
+          const g = row.closest('.st-prod'); g.querySelector('.st-total').textContent = activeVars(p).reduce((a, x) => a + x.stock, 0);
+          $('#st-stats').innerHTML = statsHtml();
+          $('#st-chips').innerHTML = chipsHtml();
+        };
+        const push = async (v) => {
+          clearTimeout(v._t);
+          const target = v.stock, seq = (v._seq = (v._seq || 0) + 1);
+          const { error } = await sb.from('product_variants').update({ stock: target }).eq('id', v.id);
+          if (seq !== v._seq) return; // ada perubahan yang lebih baru, biarkan itu yang menentukan
+          if (error) { v.stock = v._saved; paint(v.id); return toast(errMsg(error), true); }
+          v._saved = target; paint(v.id);
+        };
+        const setStock = (v, n, now) => {
+          v.stock = Math.max(0, Math.min(99999, Math.round(+n) || 0));
+          paint(v.id);
+          clearTimeout(v._t);
+          if (now) push(v); else v._t = setTimeout(() => push(v), 600); // beberapa ketukan +/- digabung jadi satu simpan
+        };
+
+        const list = $('#st-list');
+        list.onclick = (e) => {
+          const b = e.target.closest('button'); if (!b) return;
+          if (b.dataset.act === 'edit') {
+            $$('#tabs .chip').forEach((t) => t.setAttribute('aria-pressed', t.dataset.tab === 'produk'));
+            state.tab = 'produk'; return openEditor(b.closest('.st-prod').dataset.id);
+          }
+          if (b.dataset.s) { const { v } = vmap.get(b.closest('.st-var').dataset.vid); setStock(v, v.stock + (+b.dataset.s)); }
+        };
+        list.onchange = (e) => {
+          if (!e.target.classList.contains('st-in')) return;
+          const { v } = vmap.get(e.target.closest('.st-var').dataset.vid); setStock(v, e.target.value, true);
+        };
+        list.onkeydown = (e) => { if (e.key === 'Enter' && e.target.classList.contains('st-in')) e.target.blur(); };
+        list.onfocusin = (e) => { if (e.target.classList.contains('st-in')) e.target.select(); };
+
+        const flush = () => Promise.all([...vmap.values()].filter(({ v }) => v.stock !== v._saved).map(({ v }) => push(v)));
+        $('#st-refresh').onclick = async () => { await flush(); await loadAll(); if (state.tab === 'stok') renderStok(); };
+        $('#st-csv').onclick = () => {
+          const rows = [['Produk', 'Status', 'Warna', 'Ukuran', 'Stok', 'Kondisi', 'Harga']];
+          sorted.forEach((p) => activeVars(p).forEach((v) => {
+            const r = $(`.st-var[data-vid="${v.id}"]`); if (!r || r.hidden) return;
+            rows.push([p.name, p.is_published ? 'Tayang' : 'Draft', v.color, v.size, v.stock, { out: 'Habis', low: 'Menipis', ok: 'Aman' }[stStatus(v.stock)], v.price ?? p.base_price]);
+          }));
+          const blob = new Blob(['\ufeff' + rows.map((r) => r.map(csvCell).join(',')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+          const a = document.createElement('a');
+          a.href = URL.createObjectURL(blob); a.download = `stok-${new Date().toISOString().slice(0, 10)}.csv`;
+          document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
         };
       }
 
@@ -720,5 +878,46 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     .adm-form label { font-size: .86rem; }
     .adm-sec legend { font-size: .9rem; }
     .adm-top + .adm-card, .adm-card { border-radius: 14px; }
+  }
+  /* ===== Stok ===== */
+  .st-actions { display: flex; gap: 6px; }
+  .st-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 14px; }
+  @media (min-width: 720px) { .st-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+  .st-card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; display: grid; gap: 2px; min-width: 0; }
+  .st-card span { color: var(--muted); font-size: .78rem; }
+  .st-card strong { font-family: var(--font-head); font-size: 1.25rem; overflow-wrap: anywhere; }
+  .st-card.warn strong { color: #a36a00; }
+  .st-card.bad strong { color: #a32a1f; }
+  .st-tools { display: flex; gap: 8px; margin-bottom: 10px; }
+  .st-tools .adm-search { margin-bottom: 0; flex: 1; min-width: 0; }
+  .st-sort { min-height: 44px; border: 1px solid var(--line); border-radius: 999px; padding: 0 12px; background: #fff; color: var(--ink); font: inherit; max-width: 150px; }
+  .st-list { display: grid; gap: 12px; }
+  .st-prod { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+  .st-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+  .st-vars { list-style: none; margin: 0; padding: 0; }
+  .st-var { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); transition: background .2s; }
+  .st-var:first-child { border-top: 0; }
+  .st-pending { background: #fbf8e8; }
+  .st-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 8px; font-size: .92rem; }
+  .st-name i { width: 14px; height: 14px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .st-badge { font-size: .7rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; white-space: nowrap; }
+  .st-ok .st-badge { display: none; }
+  .st-low .st-badge { background: #fff0c9; color: #8a5a00; }
+  .st-out .st-badge { background: #fde8e6; color: #8a2a20; }
+  .st-qty { display: inline-flex; align-items: center; border: 1px solid var(--line); border-radius: 999px; background: #fff; flex: none; }
+  .st-low .st-qty { border-color: #ecd28a; }
+  .st-out .st-qty { border-color: #f1b9b3; }
+  .st-qty button { width: 40px; height: 40px; border: 0; background: none; font-size: 1.15rem; line-height: 1; cursor: pointer; border-radius: 999px; color: var(--ink); }
+  .st-qty button:active { background: rgba(0,0,0,.07); }
+  .st-qty input { width: 54px; height: 40px; border: 0; padding: 0; text-align: center; font: 600 .95rem var(--font-body); background: transparent; color: var(--ink); -moz-appearance: textfield; }
+  .st-qty input::-webkit-inner-spin-button, .st-qty input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+  .st-qty input:focus { outline: none; box-shadow: 0 0 0 3px rgba(46,63,115,.15); border-radius: 8px; }
+  @media (max-width: 719px) {
+    .st-head { padding: 10px; gap: 10px; }
+    .st-var { padding: 8px 10px; gap: 8px; }
+    .st-name { flex-wrap: wrap; row-gap: 2px; font-size: .86rem; }
+    .st-sort { max-width: 118px; font-size: 16px; }
+    .st-actions .chip { min-height: 34px; font-size: .78rem; padding-inline: 10px; }
+    .st-head .chip { min-height: 34px; font-size: .78rem; padding-inline: 10px; }
   }
 </style>
