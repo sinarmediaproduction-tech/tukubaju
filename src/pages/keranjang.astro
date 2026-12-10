@@ -291,6 +291,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
   /* HP tegak: ringkasan + alamat ikut mengalir di bawah daftar (tidak menempel, karena sekarang berisi formulir) */
   @media (max-width: 719px) {
+    /* Baris qty + hapus + subtotal melebar penuh di bawah gambar, supaya harga tidak keluar dari kartu */
+    .cart .l-img { grid-row: 1; }
+    .cart .l-side { grid-column: 1 / -1; grid-row: 2; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
+    .cart .l-sub { margin-left: auto; }
     .cart .summary { position: static; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); backdrop-filter: none; }
     .cart .sum-title { display: block; }
   }
