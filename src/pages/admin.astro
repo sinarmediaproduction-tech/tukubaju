@@ -297,7 +297,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <button class="btn" id="new">+ Produk baru</button></div>
           <input id="cari" class="adm-search" type="search" placeholder="Cari produk" aria-label="Cari produk" value="${esc(state.q || '')}">
           <div class="adm-filters" id="pf-chips" role="group" aria-label="Filter produk">${chips()}</div>
-          <div class="adm-list">${rows || '<p class="empty">Belum ada produk. Klik “Produk baru”.</p>'}</div>
+          <div class="adm-list pr-list">${rows || '<p class="empty">Belum ada produk. Klik “Produk baru”.</p>'}</div>
           <p class="empty" id="kosong" hidden>Tidak ada produk yang cocok.</p>`;
         // Saring di sisi browser: tanpa permintaan ke server dan tanpa render ulang daftar
         const saring = () => {
@@ -569,7 +569,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const f = ed.form;
         $('#view').innerHTML = `
           <div class="adm-top"><h2>${ed.id ? 'Edit produk' : 'Produk baru'}</h2><button class="chip" id="back">← Kembali</button></div>
-          <form id="pf" class="adm-form adm-card" novalidate>
+          <form id="pf" class="adm-form adm-card ed-cols" novalidate>
+            <div class="ed-col">
             <div class="adm-grid">
               <label>Nama produk<input name="name" value="${esc(f.name)}" required maxlength="120"></label>
               <label>Slug (alamat link)<input name="slug" value="${esc(f.slug)}" required pattern="[a-z0-9-]+"></label>
@@ -585,7 +586,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <label><input type="checkbox" name="is_published" ${f.is_published ? 'checked' : ''}> Tayang di toko</label>
               <label><input type="checkbox" name="is_featured" ${f.is_featured ? 'checked' : ''}> Unggulan (tampil di beranda)</label>
             </div>
+            </div>
 
+            <div class="ed-col">
             <fieldset class="adm-sec"><legend>Varian (ukuran × warna)</legend>
               <div class="adm-gen">
                 <input id="g-color" placeholder="Nama warna, mis. Hitam">
@@ -605,6 +608,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <label class="chip adm-file">+ Tambah foto<input id="files" type="file" accept="image/*" multiple hidden></label>
               <p class="adm-sub">Foto otomatis dikecilkan dan dikonversi ke WebP sebelum diupload.</p>
             </fieldset>
+            </div>
 
             <div class="adm-save"><button class="btn" type="submit" id="save">Simpan</button></div>
           </form>`;
@@ -932,7 +936,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             ${['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].map((s) => `<button class="chip" data-f="${s}" aria-pressed="${ordFilter.v === s}">${s === 'semua' ? 'Semua' : ORD_STATUS[s]}</button>`).join('')}
           </div>
           <p class="adm-sub ord-help">Pesanan masuk saat pembeli menekan tombol kirim ke WhatsApp. Cocokkan kodenya dengan chat pembeli. Stok baru berkurang setelah Anda menekan “Konfirmasi”.</p>
-          <div class="adm-list">${rows.length ? rows.map((o) => `
+          <div class="adm-list ord-list">${rows.length ? rows.map((o) => `
             <div class="adm-card ord ord-s-${o.status}" data-id="${o.id}">
               <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span>${o.payment_method ? `<span class="ord-pay ord-pay-${o.payment_method}">${o.payment_method === 'cod' ? 'COD' : 'Transfer'}</span>` : ''}</div>
               <ul class="ord-items">${(o.order_items || []).map((i) => `<li><span>${i.qty}× ${esc(i.product_name)} <span class="adm-sub">${esc(i.color)} / ${esc(i.size)}</span></span><span>Rp${new Intl.NumberFormat('id-ID').format(i.price * i.qty)}</span></li>`).join('')}</ul>
@@ -977,7 +981,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <input name="sort_order" type="number" value="${state.cats.length + 1}" aria-label="Urutan" style="max-width:90px">
             <button class="btn" type="submit">Tambah</button>
           </form>
-          <div class="adm-list">${state.cats.map((c) => `
+          <div class="adm-list cat-list">${state.cats.map((c) => `
             <div class="adm-row" data-id="${c.id}">
               <div class="adm-main"><input class="c-name" value="${esc(c.name)}" aria-label="Nama"><span class="adm-sub">/${esc(c.slug)}</span></div>
               <div class="adm-acts">
@@ -1507,5 +1511,53 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   @media (orientation: landscape) and (max-height: 500px) {
     .adm-mtop { position: static; }
     .adm-wrap { padding-bottom: calc(80px + var(--sab)); }
+  }
+
+  /* =====================================================================
+     LAYAR LEBAR (tablet mendatar & desktop): isi seluruh lebar halaman
+     ===================================================================== */
+  @media (min-width: 720px) {
+    /* daftar menjadi kisi kartu yang menyesuaikan lebar layar */
+    .pr-list { grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 14px; align-items: start; }
+    .ord-list { grid-template-columns: repeat(auto-fill, minmax(390px, 1fr)); gap: 14px; align-items: start; }
+    .cat-list { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 12px; }
+    .st-list { grid-template-columns: repeat(auto-fill, minmax(420px, 1fr)); align-items: start; }
+    .i-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+
+    /* kartu produk: susunan kartu (foto + info, tombol di bawah), bukan satu baris panjang */
+    .pr-list .adm-row.pr { grid-template-columns: 84px minmax(0, 1fr); gap: 12px 16px; align-items: start; padding: 16px; }
+    .pr-list .pr .adm-thumb { width: 84px; }
+    .pr-list .pr-foot { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px 0 0; border-top: 1px solid var(--line); }
+    .pr-list .pr-end { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 44px; gap: 8px; margin-left: 0; }
+
+    /* pencarian dan filter satu baris */
+    .adm-search { margin-bottom: 12px; }
+    .st-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  }
+  @media (min-width: 900px) {
+    .adm-wrap { width: calc(100% - 80px); max-width: 1760px; margin-inline: 40px auto; }
+    .pr-list { grid-template-columns: repeat(auto-fill, minmax(440px, 1fr)); }
+    .ord-list { grid-template-columns: repeat(auto-fill, minmax(430px, 1fr)); }
+    .st-list { grid-template-columns: repeat(auto-fill, minmax(460px, 1fr)); }
+  }
+  @media (min-width: 900px) and (max-width: 1239px) { .adm-wrap { width: calc(100% - 56px); margin-inline: 28px auto; } }
+
+  /* Pengaturan: dua kolom */
+  @media (min-width: 1100px) {
+    .adm-sets { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+    .adm-sets .adm-pay:last-of-type, .adm-sets .adm-save { grid-column: 1 / -1; }
+    .adm-sets .adm-pay:last-of-type .bank-rows { grid-template-columns: repeat(auto-fill, minmax(520px, 1fr)); }
+  }
+
+  /* Editor produk: data di kiri, varian dan foto di kanan */
+  .ed-col { display: grid; gap: 14px; align-content: start; min-width: 0; }
+  @media (min-width: 1100px) {
+    .ed-cols { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 24px 28px; padding: 24px; }
+    .ed-cols .adm-save { grid-column: 1 / -1; display: flex; justify-content: flex-end; }
+    .ed-cols .v-head, .ed-cols .v-row { grid-template-columns: 90px 1fr 46px 130px 80px 70px 40px; }
+  }
+  @media (min-width: 1500px) {
+    .ed-cols { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
+    .i-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   }
 </style>
