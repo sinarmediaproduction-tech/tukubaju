@@ -33,6 +33,17 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const rp = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n || 0);
       const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
       const SIZES = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
+      // Sidik jari isi varian/foto: saat simpan hanya yang benar-benar berubah yang dikirim ke Supabase
+      const varSnap = (v) => JSON.stringify([v.size, v.color, v.color_hex, v.price, v.stock, v.is_active]);
+      const imgSnap = (im, i) => JSON.stringify([i, im.color || null]);
+      // Jalankan fn untuk tiap item dengan paling banyak n proses sekaligus; semua selesai dulu, baru lempar error pertama
+      async function pool(items, n, fn) {
+        let k = 0, err = null;
+        await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+          while (k < items.length) { const i = k++; try { await fn(items[i], i); } catch (e) { err ??= e; } }
+        }));
+        if (err) throw err;
+      }
 
       let toastT;
       function toast(msg, bad = false) {
@@ -84,6 +95,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       }
 
       async function boot() {
+        root.innerHTML = '<div class="adm-wrap"><p class="adm-sub adm-loading">Memuat…</p></div>';
+        try { await bootInner(); } catch (e) {
+          root.innerHTML = `<div class="adm-login"><p class="adm-err">${esc(navigator.onLine ? errMsg(e) : 'Tidak ada koneksi internet.')}</p><button class="btn" id="retry">Coba lagi</button></div>`;
+          $('#retry').onclick = boot;
+        }
+      }
+
+      async function bootInner() {
         const { data: { session } } = await sb.auth.getSession();
         if (!session) return renderLogin();
         state.user = session.user;
@@ -128,19 +147,27 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       function go(tab) {
         if (!bolehTinggalkan()) return;
         state.dirty = false;
+        if (ed) { ed.images.forEach((im) => im.url?.startsWith('blob:') && URL.revokeObjectURL(im.url)); ed = null; }
         state.tab = tab;
         $$('#tabs .chip').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
         ({ produk: renderProducts, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
       // ---------------------------------------------------------------- produk: daftar
+      const stokOf = (p) => (p.product_variants || []).filter((v) => v.is_active).reduce((a, v) => a + v.stock, 0);
       function renderProducts() {
+        const chips = () => {
+          const f = state.f || 'semua', P = state.products;
+          const n = { semua: P.length, tayang: P.filter((p) => p.is_published).length, draft: P.filter((p) => !p.is_published).length, habis: P.filter((p) => stokOf(p) <= 0).length };
+          return [['semua', 'Semua'], ['tayang', 'Tayang'], ['draft', 'Draft'], ['habis', 'Stok habis']]
+            .map(([k, t]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${f === k}">${t} (${n[k]})</button>`).join('');
+        };
         const rows = state.products.map((p) => {
-          const stock = (p.product_variants || []).filter((v) => v.is_active).reduce((a, v) => a + v.stock, 0);
+          const stock = stokOf(p), habis = stock <= 0;
           const cover = (p.product_images || []).slice().sort((a, b) => a.sort_order - b.sort_order)[0];
-          return `<div class="adm-row" data-id="${p.id}">
-            <div class="adm-thumb">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy">` : ''}</div>
-            <div class="adm-main"><strong>${esc(p.name)}</strong><span class="adm-sub">${rp(p.base_price)} · stok ${stock}</span></div>
+          return `<div class="adm-row" data-id="${p.id}" data-pub="${p.is_published}" data-habis="${habis}">
+            <div class="adm-thumb">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy" decoding="async">` : ''}</div>
+            <div class="adm-main"><strong>${esc(p.name)}</strong><span class="adm-sub">${rp(p.base_price)} · <span class="${habis ? 'adm-bad' : ''}">${habis ? 'stok habis' : 'stok ' + stock}</span></span></div>
             <div class="adm-acts">
               <button class="chip" data-act="pub" aria-pressed="${p.is_published}">${p.is_published ? 'Tayang' : 'Draft'}</button>
               <button class="chip" data-act="feat" aria-pressed="${p.is_featured}">Unggulan</button>
@@ -152,24 +179,42 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <div class="adm-top"><h2>Produk <span class="adm-sub">(${state.products.length})</span></h2>
             <button class="btn" id="new">+ Produk baru</button></div>
           <input id="cari" class="adm-search" type="search" placeholder="Cari produk" aria-label="Cari produk" value="${esc(state.q || '')}">
-          <div class="adm-list">${rows || '<p class="empty">Belum ada produk. Klik “Produk baru”.</p>'}</div>`;
+          <div class="adm-filters" id="pf-chips" role="group" aria-label="Filter produk">${chips()}</div>
+          <div class="adm-list">${rows || '<p class="empty">Belum ada produk. Klik “Produk baru”.</p>'}</div>
+          <p class="empty" id="kosong" hidden>Tidak ada produk yang cocok.</p>`;
+        // Saring di sisi browser: tanpa permintaan ke server dan tanpa render ulang daftar
         const saring = () => {
           state.q = $('#cari').value;
-          const q = state.q.trim().toLowerCase();
-          $$('.adm-list .adm-row').forEach((r) => (r.style.display = $('strong', r).textContent.toLowerCase().includes(q) ? '' : 'none'));
+          const q = state.q.trim().toLowerCase(), f = state.f || 'semua';
+          let tampil = 0;
+          $$('.adm-list .adm-row').forEach((r) => {
+            const ok = $('strong', r).textContent.toLowerCase().includes(q)
+              && (f === 'semua' || (f === 'tayang' && r.dataset.pub === 'true') || (f === 'draft' && r.dataset.pub === 'false') || (f === 'habis' && r.dataset.habis === 'true'));
+            r.style.display = ok ? '' : 'none'; if (ok) tampil++;
+          });
+          $('#kosong').hidden = tampil > 0 || state.products.length === 0;
+          $('#pf-chips').innerHTML = chips();
         };
         $('#cari').oninput = saring; saring();
+        $('#pf-chips').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { state.f = b.dataset.f; saring(); } };
         $('#new').onclick = () => openEditor(null);
         $('.adm-list').onclick = async (e) => {
           const b = e.target.closest('[data-act]'); if (!b) return;
-          const id = b.closest('.adm-row').dataset.id;
+          const row = b.closest('.adm-row'), id = row.dataset.id;
           const p = state.products.find((x) => x.id === id);
           if (b.dataset.act === 'edit') return openEditor(id);
           if (b.dataset.act === 'pub' || b.dataset.act === 'feat') {
+            if (b.dataset.busy) return; // cegah ketukan ganda
             const col = b.dataset.act === 'pub' ? 'is_published' : 'is_featured';
+            b.dataset.busy = '1'; b.style.opacity = '.5';
             const { error } = await sb.from('products').update({ [col]: !p[col] }).eq('id', id);
+            delete b.dataset.busy; b.style.opacity = '';
             if (error) return toast(errMsg(error), true);
-            p[col] = !p[col]; renderProducts(); return;
+            p[col] = !p[col];
+            // Ubah tombolnya saja, posisi gulir daftar tetap
+            b.setAttribute('aria-pressed', String(p[col]));
+            if (col === 'is_published') { b.textContent = p[col] ? 'Tayang' : 'Draft'; row.dataset.pub = String(p[col]); }
+            saring(); return;
           }
           if (b.dataset.act === 'del') {
             if (!confirm(`Hapus "${p.name}" beserta varian dan fotonya? Tidak bisa dibatalkan.`)) return;
@@ -196,9 +241,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                       base_price: p.base_price, is_published: p.is_published, is_featured: p.is_featured };
           ed.variants = p.product_variants
             .sort((a, b) => (SIZES.indexOf(a.size) + 99) % 99 - (SIZES.indexOf(b.size) + 99) % 99 || a.color.localeCompare(b.color))
-            .map((v) => ({ id: v.id, size: v.size, color: v.color, color_hex: v.color_hex || '#1f2937', price: v.price, stock: v.stock, is_active: v.is_active }));
+            .map((v) => { const m = { id: v.id, size: v.size, color: v.color, color_hex: v.color_hex || '#1f2937', price: v.price, stock: v.stock, is_active: v.is_active }; m._o = varSnap(m); return m; });
           ed.images = p.product_images.sort((a, b) => a.sort_order - b.sort_order)
-            .map((i) => ({ id: i.id, path: i.storage_path, url: imgUrl(i.storage_path), color: i.color || '' }));
+            .map((i) => { const m = { id: i.id, path: i.storage_path, url: imgUrl(i.storage_path), color: i.color || '' }; m._o = JSON.stringify([i.sort_order, m.color || null]); return m; });
         }
         renderEditor();
       }
@@ -314,6 +359,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             [ed.images[i], ed.images[j]] = [ed.images[j], ed.images[i]];
           } else {
             const [im] = ed.images.splice(+rm.dataset.rmi, 1);
+            if (im.url?.startsWith('blob:')) URL.revokeObjectURL(im.url);
             if (im.id) ed.removedImgs.push(im);
           }
           renderImages();
@@ -350,7 +396,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         });
         ed.variants = $$('.v-row', f).map((r) => {
           const old = ed.variants[+r.dataset.i];
-          return { id: old?.id ?? null, size: $('.v-size', r).value.trim(), color: $('.v-color', r).value.trim(), color_hex: $('.v-hex', r).value,
+          return { id: old?.id ?? null, _o: old?._o, size: $('.v-size', r).value.trim(), color: $('.v-color', r).value.trim(), color_hex: $('.v-hex', r).value,
                    price: $('.v-price', r).value === '' ? null : Math.round(+$('.v-price', r).value), stock: Math.max(0, Math.round(+$('.v-stock', r).value || 0)),
                    is_active: $('.v-active', r).checked };
         });
@@ -364,6 +410,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const c = document.createElement('canvas');
         c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
         c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        bmp.close(); // lepaskan memori bitmap (penting di HP)
         // Browser yang tidak bisa membuat WebP (mis. Safari/iOS) diam-diam menghasilkan PNG,
         // jadi periksa hasilnya dan pakai JPEG kalau perlu.
         for (const type of ['image/webp', 'image/jpeg']) {
@@ -413,17 +460,19 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             const { error } = await sb.from('product_variants').delete().in('id', ed.removedVariantIds); if (error) throw error;
             ed.removedVariantIds = [];
           }
-          for (const v of ed.variants.filter((x) => x.id)) {
+          const berubah = ed.variants.filter((x) => x.id && varSnap(x) !== x._o);
+          await Promise.all(berubah.map(async (v) => {
             const { error } = await sb.from('product_variants').update({ size: v.size, color: v.color, color_hex: v.color_hex, price: v.price, stock: v.stock, is_active: v.is_active }).eq('id', v.id);
             if (error) throw error;
-          }
+            v._o = varSnap(v);
+          }));
           const fresh = ed.variants.filter((x) => !x.id);
           if (fresh.length) {
             const { data, error } = await sb.from('product_variants')
               .insert(fresh.map((v) => ({ product_id: id, size: v.size, color: v.color, color_hex: v.color_hex, price: v.price, stock: v.stock, is_active: v.is_active })))
               .select('id, size, color');
             if (error) throw error;
-            for (const d of data) { const v = fresh.find((x) => x.size === d.size && x.color === d.color); if (v) v.id = d.id; }
+            for (const d of data) { const v = fresh.find((x) => x.size === d.size && x.color === d.color); if (v) { v.id = d.id; v._o = varSnap(v); } }
           }
 
           // Foto: hapus yang dibuang, upload yang baru, simpan urutan
@@ -432,23 +481,28 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             await sb.storage.from('product-images').remove(ed.removedImgs.map((i) => i.path));
             ed.removedImgs = [];
           }
-          for (let i = 0; i < ed.images.length; i++) {
-            const im = ed.images[i];
-            if (im.id) {
-              const { error } = await sb.from('product_images').update({ sort_order: i, color: im.color || null }).eq('id', im.id); if (error) throw error;
-            } else {
-              btn.textContent = `Mengupload foto ${i + 1}/${ed.images.length}…`;
-              const blob = await compress(im.file);
-              const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
-              const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
-              const up = await sb.storage.from('product-images').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
-              if (up.error) throw up.error;
-              const { data, error } = await sb.from('product_images')
-                .insert({ product_id: id, storage_path: path, alt: row.name, color: im.color || null, sort_order: i }).select('id').single();
-              if (error) throw error;
-              im.id = data.id; im.path = path; im.file = null;
-            }
-          }
+          const semua = ed.images.map((im, i) => ({ im, i }));
+          // Foto lama: hanya yang urutan/warnanya berubah
+          await Promise.all(semua.filter(({ im, i }) => im.id && imgSnap(im, i) !== im._o).map(async ({ im, i }) => {
+            const { error } = await sb.from('product_images').update({ sort_order: i, color: im.color || null }).eq('id', im.id);
+            if (error) throw error;
+            im._o = imgSnap(im, i);
+          }));
+          // Foto baru: kecilkan + upload 3 sekaligus
+          const baru = semua.filter(({ im }) => !im.id);
+          let selesai = 0;
+          await pool(baru, 3, async ({ im, i }) => {
+            const blob = await compress(im.file);
+            const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
+            const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
+            const up = await sb.storage.from('product-images').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
+            if (up.error) throw up.error;
+            const { data, error } = await sb.from('product_images')
+              .insert({ product_id: id, storage_path: path, alt: row.name, color: im.color || null, sort_order: i }).select('id').single();
+            if (error) { await sb.storage.from('product-images').remove([path]); throw error; } // jangan tinggalkan file yatim
+            im.id = data.id; im.path = path; im.file = null; im._o = imgSnap(im, i);
+            btn.textContent = `Mengupload foto ${++selesai}/${baru.length}…`;
+          });
 
           toast('Tersimpan'); state.dirty = false;
           await loadAll(); go('produk');
@@ -615,6 +669,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-toast.show { opacity: 1; transform: translate(-50%, 0); }
   .adm-toast.bad { background: #8a2a20; }
 
+  .adm-bad { color: #a32a1f; font-weight: 600; }
+  .adm-loading { padding: 40px 0; text-align: center; }
+  .adm-filters { display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none; margin-bottom: 14px; padding-bottom: 2px; }
+  .adm-filters::-webkit-scrollbar { display: none; }
+  .adm-filters .chip { flex: none; white-space: nowrap; }
   /* ===== HP & tablet (tambahan) ===== */
   .adm-head { padding-top: var(--sat); }
   .adm-bar nav .chip, .adm-acts .chip, .adm-top .chip { min-height: 44px; }
