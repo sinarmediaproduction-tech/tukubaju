@@ -1,5 +1,5 @@
 // Service worker katalog baju. Naikkan VERSI kalau isi PRECACHE berubah.
-const VERSI = 'v1';
+const VERSI = 'v2';
 const PAGES = `pages-${VERSI}`;
 const STATIC = `static-${VERSI}`;
 const IMGS = `imgs-${VERSI}`;

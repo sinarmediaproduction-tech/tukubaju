@@ -1,8 +1,8 @@
 {
   // Nama harus sama dengan nama Worker di Cloudflare (tukubaju.…workers.dev)
-  "name": "tukubaju",
-  // Domain sendiri. Domain web.id harus sudah ditambahkan sebagai Zone di akun Cloudflare yang sama.
-  "routes": [
-    { "pattern": "tukubaju.web.id", "custom_domain": true }
-  ]
+  "name": "tukubaju"
+  // Domain sendiri: paling aman dipasang lewat dashboard (Worker > Settings > Domains & Routes > Add > Custom domain),
+  // karena kalau domain belum menjadi Zone di akun Cloudflare, deploy lewat kode ini GAGAL dan situs tidak diperbarui.
+  // Kalau Zone sudah siap, hapus tanda // di bawah (dan tambahkan koma setelah "tukubaju"):
+  // "routes": [{ "pattern": "tukubaju.web.id", "custom_domain": true }]
 }

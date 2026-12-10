@@ -106,3 +106,7 @@ grant update on public.store_settings to authenticated;
 3. Nama Worker di `wrangler.jsonc` (`tukubaju`) harus sama dengan nama Worker di Cloudflare.
 4. Domain sendiri (`tukubaju.web.id`) diatur di `wrangler.jsonc` bagian `routes`. Domainnya harus sudah menjadi
    Zone di akun Cloudflare yang sama. Tambahkan juga di Supabase > Authentication > URL Configuration.
+
+### Build gagal / situs tidak ikut berubah
+Astro 7 butuh Node 22.23.4 atau lebih baru. File `.node-version` (isi `22`) membuat Cloudflare memakai Node 22 terbaru.
+Kalau build masih gagal, buka Deployments > klik build yang merah > baca baris error paling atas.
