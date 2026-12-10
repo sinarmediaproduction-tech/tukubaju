@@ -125,6 +125,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         state.cats = c.data ?? []; state.products = p.data ?? [];
         // Tabel modal belum dibuat (migrasi belum dijalankan): panel tetap jalan, modal dianggap kosong
         state.costOk = !k.error;
+        state.costMissing = Boolean(k.error) && /does not exist|schema cache|Could not find/i.test(k.error.message || '');
         const cost = new Map((k.data ?? []).map((x) => [x.product_id, x.cost_price]));
         state.products.forEach((x) => { x.cost_price = cost.get(x.id) ?? null; });
       }
@@ -165,7 +166,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       // ---------------------------------------------------------------- produk: daftar
       // Untung = harga jual - harga dasar (modal). Mengembalikan teks ringkas, atau '' kalau modal belum diisi.
       const untungOf = (jual, modal) => (modal == null || modal === '' || !(jual >= 0)) ? null : { rp: jual - modal, pct: jual > 0 ? Math.round((jual - modal) / jual * 100) : 0 };
-      const untungTxt = (u) => u ? `${u.rp < 0 ? '−' : ''}${rp(Math.abs(u.rp))} (${u.pct}%)` : '';
+      const untungTxt = (u) => u ? `${u.rp < 0 ? '−' : ''}${rp(Math.abs(u.rp))} (${u.pct < 0 ? '−' : ''}${Math.abs(u.pct)}%)` : '';
       const stokOf = (p) => (p.product_variants || []).filter((v) => v.is_active).reduce((a, v) => a + v.stock, 0);
       function renderProducts() {
         const chips = () => {
@@ -423,8 +424,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (error) return toast(errMsg(error), true);
           ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '',
                       base_price: p.base_price, cost_price: '', is_published: p.is_published, is_featured: p.is_featured };
-          const kc = await sb.from('product_costs').select('cost_price').eq('product_id', id).maybeSingle();
-          if (kc.data) ed.form.cost_price = kc.data.cost_price;
+          // Modal diambil dari daftar yang sudah dimuat (loadAll), bukan query terpisah: kalau query itu gagal,
+          // kolom modal kosong dan menyimpan produk akan ikut menghapus modal yang tersimpan.
+          ed.form.cost_price = state.products.find((x) => x.id === id)?.cost_price ?? '';
           ed.variants = p.product_variants
             .sort((a, b) => (SIZES.indexOf(a.size) + 99) % 99 - (SIZES.indexOf(b.size) + 99) % 99 || a.color.localeCompare(b.color))
             .map((v) => { const m = { id: v.id, size: v.size, color: v.color, color_hex: v.color_hex || '#1f2937', price: v.price, stock: v.stock, is_active: v.is_active }; m._o = varSnap(m); return m; });
@@ -634,7 +636,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (f.base_price === '' || !(price >= 0)) return toast('Harga jual wajib diisi.', true);
         const modal = f.cost_price === '' ? null : Math.round(+f.cost_price);
         if (modal !== null && !(modal >= 0)) return toast('Harga dasar tidak valid.', true);
-        if (modal !== null && !state.costOk) return toast('Tabel harga dasar belum dibuat. Jalankan migrasi 2026-12-10_product_cost.sql di Supabase dulu.', true);
+        if (modal !== null && !state.costOk) return toast(state.costMissing
+          ? 'Tabel harga dasar belum dibuat. Jalankan migrasi 2026-12-10_product_cost.sql di Supabase dulu.'
+          : 'Harga dasar belum bisa disimpan karena gagal dimuat tadi. Muat ulang halaman admin, lalu coba lagi.', true);
         const seen = new Set();
         for (const v of ed.variants) {
           if (!v.size || !v.color) return toast('Setiap varian harus punya ukuran dan warna.', true);
@@ -767,7 +771,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <div class="st-card"><span>Pesanan</span><strong>${(data ?? []).length} · ${pcs} pcs</strong></div>
           <div class="st-card"><span>Omzet (harga jual)</span><strong>${rp(omzet)}</strong></div>
           <div class="st-card"><span>Modal</span><strong>${rp(modal)}</strong></div>
-          <div class="st-card ${untung < 0 ? 'bad' : ''}"><span>Untung${omzetOk > 0 ? ` (${pct}%)` : ''}</span><strong>${rpS(untung)}</strong></div>`;
+          <div class="st-card ${untung < 0 ? 'bad' : ''}"><span>Untung${omzetOk > 0 ? ` (${pct < 0 ? '−' : ''}${Math.abs(pct)}%)` : ''}</span><strong>${rpS(untung)}</strong></div>`;
         note.textContent = noCost
           ? 'Modal per pesanan belum aktif di database. Jalankan supabase/migrations/2026-12-10_order_profit.sql di Supabase > SQL Editor.'
           : `Dari pesanan yang sudah dikonfirmasi/selesai, dihitung per tanggal konfirmasi.${tanpa ? ` ${tanpa} pcs belum ada modalnya, jadi tidak masuk modal dan untung.` : ''}`;

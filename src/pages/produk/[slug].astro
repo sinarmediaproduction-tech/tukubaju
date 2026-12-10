@@ -379,7 +379,10 @@ const config = {
       document.body.appendChild(lb);
       const closeLb = () => { lb.hidden = true; document.body.style.overflow = ''; };
       lb.addEventListener('click', closeLb);
-      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb(); });
+      // Listener dari kunjungan produk sebelumnya dilepas supaya tidak menumpuk tiap pindah halaman
+      window.__pdAbort?.abort();
+      const ac = new AbortController(); window.__pdAbort = ac;
+      document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLb(); }, { signal: ac.signal });
       track.addEventListener('click', () => {
         const im = cfg.images[cur]; if (!im) return;
         lb.firstChild.src = im.url; lb.firstChild.alt = im.alt;
