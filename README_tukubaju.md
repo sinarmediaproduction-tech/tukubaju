@@ -97,3 +97,12 @@ grant update on public.store_settings to authenticated;
 ### Catatan lain
 - `Base.astro`, `global.css`, `supabase.ts` di root zip adalah versi lama; yang dipakai ada di `src/`.
 - Setelah situs jalan, hapus `src/pages/status.ts` (halaman diagnosis sementara).
+
+### Perubahan sudah di-push tapi tidak muncul di situs
+1. Buka `https://DOMAIN-KAMU/status` dan lihat bagian `build.commit`. Angka itu harus sama dengan 7 huruf pertama
+   commit terakhir di GitHub. Kalau beda, deploy terbaru belum masuk (cek Workers & Pages > Deployments > log build).
+2. File harus berada di path aslinya, misalnya `src/pages/produk/[slug].astro`. Hanya isi `src/` yang dipakai;
+   file dengan nama sama di root repo diabaikan oleh Astro.
+3. Nama Worker di `wrangler.jsonc` (`tukubaju`) harus sama dengan nama Worker di Cloudflare.
+4. Domain sendiri (`tukubaju.web.id`) diatur di `wrangler.jsonc` bagian `routes`. Domainnya harus sudah menjadi
+   Zone di akun Cloudflare yang sama. Tambahkan juga di Supabase > Authentication > URL Configuration.

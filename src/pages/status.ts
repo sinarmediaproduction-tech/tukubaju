@@ -3,6 +3,8 @@ import { supabase, supabaseConfigured, configInfo } from '../lib/supabase';
 
 export const prerender = false;
 
+declare const __BUILD__: { commit: string; branch: string | null; time: string };
+
 // Halaman diagnosis sementara: buka /status untuk melihat apa yang kurang.
 // Aman: tidak menampilkan key. Hapus file ini kalau situs sudah jalan.
 export const GET: APIRoute = async () => {
@@ -15,7 +17,7 @@ export const GET: APIRoute = async () => {
       db = { ok: false, message: String(e) };
     }
   }
-  return new Response(JSON.stringify({ worker: 'hidup', config: configInfo, supabaseConfigured, db }, null, 2), {
+  return new Response(JSON.stringify({ worker: 'hidup', build: __BUILD__, config: configInfo, supabaseConfigured, db }, null, 2), {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
   });
 };
