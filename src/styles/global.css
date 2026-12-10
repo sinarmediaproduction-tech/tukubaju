@@ -73,7 +73,12 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 .tabbar svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .tabbar .tab-ico { position: relative; display: grid; place-items: center; }
 .tabbar .cart-badge { top: -5px; right: -12px; min-width: 16px; height: 16px; padding: 0 4px; font-size: .62rem; line-height: 16px; }
-@media (min-width: 720px) { .tabbar { display: none; } }
+/* Tablet/iPad (layar sentuh) tetap memakai tab bar; hanya desktop dengan mouse yang menyembunyikannya */
+@media (min-width: 720px) { .tabbar { padding-inline: max(env(safe-area-inset-left, 0px), calc((100% - 560px) / 2)); } }
+@media (min-width: 720px) and (hover: hover) and (pointer: fine) {
+  .tabbar { display: none; }
+  body.has-tabbar { padding-bottom: 0; }
+}
 
 /* Footer */
 .site-foot { border-top: 1px solid var(--line); margin-top: 36px; padding: 20px 0 28px; color: var(--muted); font-size: .85rem; }
