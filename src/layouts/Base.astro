@@ -90,6 +90,11 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
           <a href="/" data-astro-prefetch="viewport" aria-current={path === '/' ? 'page' : undefined}>Beranda</a>
           <a href="/katalog" data-astro-prefetch="viewport" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>Katalog</a>
         </nav>
+        {tabbar && (
+          <a class="admin-link" href="/admin" rel="nofollow" data-astro-reload data-astro-prefetch="false" aria-label="Login Admin">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8.5" r="3.6" /><path d="M5 20c0-3.6 3.1-5.8 7-5.8s7 2.2 7 5.8" /></svg>
+          </a>
+        )}
         <a class="cart-link" href="/keranjang" data-astro-prefetch="viewport" aria-label="Keranjang">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5" /></svg>
           <span class="cart-badge" data-cart-count hidden></span>

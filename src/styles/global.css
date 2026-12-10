@@ -196,12 +196,16 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 .cart-link.bump svg { animation: cart-bump .4s ease; }
 @keyframes cart-bump { 30% { transform: scale(1.25) rotate(-6deg); } 60% { transform: scale(.95); } }
 @media (min-width: 720px) { .cart-link { margin-right: -6px; } }
+/* Tombol admin di header: tampil di semua ukuran layar selama halamannya memakai tab bar */
+.admin-link { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 999px; color: var(--muted); text-decoration: none; }
+@media (hover: hover) { .admin-link:hover { background: rgba(0,0,0,.05); color: var(--ink); } }
+.admin-link svg { width: 22px; height: 22px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 /* ===== Penyempurnaan HP & tablet ===== */
 
 /* Layar sentuh (jari, bukan kursor): target sentuh minimal ~44px dan tanpa seleksi teks tak sengaja */
 @media (pointer: coarse) {
-  .btn, .chip, .tabbar a, .cart-link { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  .btn, .chip, .tabbar a, .cart-link, .admin-link { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
   :root { --chip-h: 40px; }
   .chip { padding-inline: 16px; }
   .site-foot a, .linkbtn { padding-block: 10px; }
