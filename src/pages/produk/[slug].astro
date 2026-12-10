@@ -44,9 +44,19 @@ const config = {
 ---
 <Base title={p.name} description={p.description?.slice(0, 150) ?? undefined} image={images[0]?.url} tabbar={false}>
   <div class="wrap detail">
-    <a class="back" href={cat ? `/katalog?kategori=${cat.slug}` : '/katalog'} aria-label="Kembali ke katalog">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{cat ? cat.name : 'Katalog'}
-    </a>
+    <div class="topbar">
+      <a class="back" href={cat ? `/katalog?kategori=${cat.slug}` : '/katalog'} aria-label="Kembali ke katalog">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{cat ? cat.name : 'Katalog'}
+      </a>
+      <div class="share">
+        <button type="button" class="chip" id="copyBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg><span>Salin link</span>
+        </button>
+        <button type="button" class="chip chip-wa" id="shareBtn">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg><span>Bagikan</span>
+        </button>
+      </div>
+    </div>
     <div class="gallery">
       <div class="stage">
         <div class="track" id="track" tabindex="0" aria-label="Foto produk, geser untuk melihat lainnya">
@@ -185,6 +195,20 @@ const config = {
       }));
       sizeBtns.forEach((b) => b.addEventListener('click', () => { state.size = b.dataset.size; render(); }));
       $$('.thumb').forEach((t) => t.addEventListener('click', () => showImage(+t.dataset.i)));
+      // Bagikan link produk (mis. ke Status WhatsApp lewat menu bagikan HP)
+      const shareText = () => `${cfg.name} - ${$('#price').textContent}\n${cfg.link}`;
+      const flash = (btn, t) => { const l = btn.querySelector('span'), old = l.textContent; l.textContent = t; setTimeout(() => (l.textContent = old), 1800); };
+      $('#shareBtn').addEventListener('click', async () => {
+        if (navigator.share) {
+          try { await navigator.share({ title: cfg.name, text: shareText() }); } catch (e) { /* dibatalkan */ }
+        } else {
+          window.open('https://wa.me/?text=' + encodeURIComponent(shareText()), '_blank', 'noopener');
+        }
+      });
+      $('#copyBtn').addEventListener('click', async () => {
+        try { await navigator.clipboard.writeText(cfg.link); flash($('#copyBtn'), 'Tersalin'); }
+        catch (e) { prompt('Salin link produk:', cfg.link); }
+      });
       $('#waBtn').addEventListener('click', (e) => {
         if (e.currentTarget.getAttribute('aria-disabled') === 'true') e.preventDefault();
       });
@@ -211,7 +235,13 @@ const config = {
 
   .info { display: grid; gap: 14px; align-content: start; }
   .info .tag { justify-self: start; }
-  .back { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--muted); text-decoration: none; font-size: .85rem; justify-self: start; margin-left: -4px; }
+  .topbar { grid-column: 1 / -1; display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .share { display: flex; gap: 6px; }
+  .share .chip { gap: 5px; padding: 0 12px; font-size: .8rem; }
+  .share svg { width: 15px; height: 15px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .chip-wa { background: var(--wa); border-color: var(--wa); color: #fff; }
+  .chip-wa:not(:disabled):hover { border-color: var(--wa); filter: brightness(1.1); }
+  .back { display: inline-flex; align-items: center; gap: 4px; min-height: 36px; color: var(--muted); text-decoration: none; font-size: .85rem; justify-self: start; margin-left: -4px; }
   .back svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
   .info h1 { font-size: clamp(1.2rem, 5vw, 2.4rem); line-height: 1.2; }
   fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
