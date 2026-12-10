@@ -27,6 +27,12 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
     {ogImage && <meta property="og:image" content={ogImage} />}
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content={s.store_name} />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
@@ -56,8 +62,10 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
         <nav aria-label="Tautan footer">
           <a href={waLink} target="_blank" rel="noopener">WhatsApp</a>
           {s.instagram_url && <a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a>}
+          <button type="button" class="linkbtn" id="installBtn" hidden>Pasang aplikasi</button>
           <a href="/admin" rel="nofollow">Login Admin</a>
         </nav>
+        <p class="ios-hint" id="iosHint" hidden>Pasang di iPhone/iPad: ketuk tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.</p>
       </div>
     </footer>
     {tabbar && (
@@ -76,5 +84,22 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
         </a>
       </nav>
     )}
+    <script is:inline>
+      (() => {
+        if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+        if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
+        const btn = document.getElementById('installBtn'), hint = document.getElementById('iosHint');
+        let deferred = null;
+        addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
+        btn.addEventListener('click', async () => {
+          if (!deferred) return;
+          deferred.prompt(); await deferred.userChoice; deferred = null; btn.hidden = true;
+        });
+        addEventListener('appinstalled', () => { btn.hidden = true; });
+        const ua = navigator.userAgent;
+        const ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (ios && !/crios|fxios|edgios/i.test(ua)) hint.hidden = false;
+      })();
+    </script>
   </body>
 </html>

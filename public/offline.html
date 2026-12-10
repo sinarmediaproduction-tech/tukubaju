@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#fafaf7" />
+  <title>Sedang offline</title>
+  <style>
+    body { margin: 0; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: #fafaf7; color: #1d2433; font: 16px/1.55 'DM Sans', 'Segoe UI', system-ui, sans-serif; }
+    main { max-width: 360px; display: grid; gap: 14px; justify-items: start; }
+    h1 { margin: 0; font: 700 1.9rem/1.1 'Bricolage Grotesque', 'Segoe UI', system-ui, sans-serif; }
+    p { margin: 0; color: #646a7a; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 50px; padding: 0 24px; border: 0; border-radius: 999px; background: #2e3f73; color: #fff; font: 600 1rem inherit; font-family: inherit; text-decoration: none; cursor: pointer; }
+    a.lnk { color: #2e3f73; padding: 10px 0; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Sedang offline</h1>
+    <p>Koneksi internet terputus. Halaman yang pernah kamu buka masih bisa dilihat, tapi stok dan harga terbaru butuh internet.</p>
+    <button class="btn" type="button" onclick="location.reload()">Coba lagi</button>
+    <a class="lnk" href="/katalog">Buka katalog</a>
+  </main>
+</body>
+</html>

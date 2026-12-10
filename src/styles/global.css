@@ -142,3 +142,7 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 .setup-note { margin-top: 16px; padding: 14px 18px; border-radius: 12px; background: #fff4d6; border: 1px solid #ecd28a; font-size: .92rem; }
 .setup-note code { font-size: .9em; background: rgba(0,0,0,.06); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; scroll-behavior: auto !important; } }
+
+/* Tombol pasang aplikasi (PWA) */
+.linkbtn { background: none; border: 0; padding: 8px 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
+.ios-hint { flex-basis: 100%; margin: 4px 0 0; font-size: .85rem; }
