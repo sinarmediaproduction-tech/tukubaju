@@ -39,5 +39,6 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   .hero h1 { font-size: clamp(2rem, 6vw, 3.6rem); max-width: 16ch; }
   .hero p { margin: 0; color: var(--muted); max-width: 46ch; font-size: 1.05rem; }
   .cats { padding-bottom: 36px; }
+  @media (max-width: 719px) { .hero { padding: 28px 0 20px; } .hero .btn { width: 100%; } .cats { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 20px; } .cats .chip { white-space: nowrap; } }
   .sec-title { font-size: 1.4rem; margin-bottom: 18px; }
 </style>

@@ -88,5 +88,10 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
   .search { flex-wrap: wrap; }
   @media (max-width: 520px) { .search input { flex-basis: 100%; } .search select { flex: 1; } }
   .count a { margin-left: 10px; }
+  @media (max-width: 719px) {
+    .head { padding: 20px 0 14px; }
+    .search input, .search select { font-size: 16px; }
+    .filters .chips { margin-inline: -16px; padding-inline: 16px; }
+  }
   .count { color: var(--muted); font-size: .9rem; margin: 0 0 14px; }
 </style>

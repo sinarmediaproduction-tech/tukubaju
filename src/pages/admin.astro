@@ -9,7 +9,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 <html lang="id">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="robots" content="noindex,nofollow" />
     <title>Admin</title>
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
@@ -205,11 +205,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
       const vRow = (v, i) => `
         <div class="v-row" data-i="${i}">
-          <input class="v-size" list="sizes" value="${esc(v.size)}" placeholder="Ukuran" aria-label="Ukuran">
-          <input class="v-color" value="${esc(v.color)}" placeholder="Warna" aria-label="Warna">
-          <input class="v-hex" type="color" value="${esc(v.color_hex || '#1f2937')}" aria-label="Kode warna">
-          <input class="v-price" type="number" min="0" step="1000" value="${v.price ?? ''}" placeholder="Opsional" aria-label="Harga varian">
-          <input class="v-stock" type="number" min="0" step="1" value="${v.stock ?? 0}" aria-label="Stok">
+          <label class="v-f f-size"><span>Ukuran</span><input class="v-size" list="sizes" value="${esc(v.size)}" placeholder="Ukuran" aria-label="Ukuran"></label>
+          <label class="v-f f-color"><span>Warna</span><input class="v-color" value="${esc(v.color)}" placeholder="Warna" aria-label="Warna"></label>
+          <label class="v-f f-hex"><span>Kode</span><input class="v-hex" type="color" value="${esc(v.color_hex || '#1f2937')}" aria-label="Kode warna"></label>
+          <label class="v-f f-price"><span>Harga</span><input class="v-price" type="number" min="0" step="1000" value="${v.price ?? ''}" placeholder="Opsional" aria-label="Harga varian"></label>
+          <label class="v-f f-stock"><span>Stok</span><input class="v-stock" type="number" min="0" step="1" value="${v.stock ?? 0}" aria-label="Stok"></label>
           <label class="v-act"><input class="v-active" type="checkbox" ${v.is_active ? 'checked' : ''}> aktif</label>
           <button type="button" class="chip adm-danger" data-rm="${i}" aria-label="Hapus varian">✕</button>
         </div>`;
@@ -577,7 +577,26 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   @media (max-width: 720px) {
     .v-head { display: none; }
     .v-row { grid-template-columns: 1fr 1fr 46px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
-    .v-row .v-price { grid-column: 1 / 3; }
+    .v-row { grid-template-columns: 1fr 1fr 72px; }
+    .v-row .f-price { grid-column: 1 / 3; }
+    .v-row .v-f span { display: block; }
+  }
+  .v-f { min-width: 0; }
+  .adm-form .v-row label.v-f { gap: 2px; font-size: .78rem; }
+  .v-f span { display: none; }
+  @media (max-width: 720px) {
+    .adm-form input:not([type="checkbox"]):not([type="color"]), .adm-form select, .adm-form textarea, .adm-row input, .adm-gen input:not([type="color"]), .i-item input, .adm-search { font-size: 16px !important; }
+    .adm-bar { gap: 8px; }
+    .adm-bar nav { order: 3; width: 100%; flex-wrap: nowrap; }
+    .adm-bar nav .chip { flex: 1; }
+    .adm-card { padding: 14px; }
+    .adm-sec { padding: 10px; min-width: 0; }
+    .adm-acts { width: 100%; }
+    .adm-acts .chip { flex: 1; padding-inline: 8px; }
+    .adm-inline { grid-auto-flow: row; grid-template-columns: 1fr auto; }
+    .adm-inline input[name="name"] { grid-column: 1 / -1; }
+    .adm-save .btn { width: 100%; }
+    .adm-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); width: max-content; }
   }
   .i-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   .i-item { position: relative; display: grid; gap: 6px; }

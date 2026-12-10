@@ -181,7 +181,11 @@ const config = {
   .stock { margin: 0; color: var(--muted); min-height: 1.5em; }
   .btn-wa { width: 100%; }
   @media (max-width: 859px) {
-    .btn-wa { position: sticky; bottom: 12px; z-index: 5; box-shadow: 0 6px 20px rgba(31,122,77,.35); }
+    .btn-wa { position: fixed; left: 16px; right: 16px; width: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 15; box-shadow: 0 6px 20px rgba(31,122,77,.35); }
+    .btn-wa[aria-disabled="true"] { opacity: 1; background: var(--muted); }
+    .detail { gap: 18px; padding-top: 12px; padding-bottom: 40px; }
+    .main-img { max-height: 68vh; width: 100%; }
+    :global(.site-foot) { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   }
   .desc { border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink); max-width: 62ch; }
   .desc p { margin: 0 0 .7em; }
