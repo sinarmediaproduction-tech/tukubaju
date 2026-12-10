@@ -1,18 +1,17 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { supabase, supabaseConfigured, imageUrl, getSettings } from '../../lib/supabase';
+import { supabase, imageUrl, getSettings } from '../../lib/supabase';
 import { rupiah } from '../../lib/format';
 
 const { slug } = Astro.params;
-const { data: p, error } = await supabase
+const { data: p } = await supabase
   .from('products')
   .select('id, name, slug, description, base_price, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)')
   .eq('slug', slug!)
   .eq('is_published', true)
   .maybeSingle();
 
-if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
-if (!p) return Astro.rewrite('/404');
+if (!p) return new Response('Produk tidak ditemukan', { status: 404 });
 
 const s = await getSettings();
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
@@ -22,8 +21,6 @@ const variants = (p.product_variants ?? [])
 const images = (p.product_images ?? [])
   .sort((a, b) => a.sort_order - b.sort_order)
   .map((i) => ({ url: imageUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
-// Produk tanpa foto tetap menampilkan gambar dummy
-if (images.length === 0) images.push({ url: imageUrl(null)!, alt: p.name, color: null });
 const sizes = [...new Set(variants.map((v) => v.size))]
   .sort((a, b) => (SIZE_ORDER.indexOf(a) + 99) % 99 - (SIZE_ORDER.indexOf(b) + 99) % 99);
 const colors = [...new Map(variants.map((v) => [v.color, v.hex])).entries()];
@@ -84,9 +81,9 @@ const config = {
       )}
 
       <p class="stock" id="stock" aria-live="polite">Pilih warna dan ukuran.</p>
-      <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true" tabindex="-1">Pesan lewat WhatsApp</a>
+      <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true">Pesan lewat WhatsApp</a>
 
-      {p.description && <div class="desc">{p.description.split('\n').filter((l) => l.trim()).map((l) => <p>{l}</p>)}</div>}
+      {p.description && <div class="desc">{p.description.split('\n').map((l) => <p>{l}</p>)}</div>}
     </div>
   </div>
 
@@ -121,13 +118,13 @@ const config = {
           $('#price').textContent = fmt(v.price);
           $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
           const msg = cfg.template
-            .replaceAll('{produk}', () => cfg.name).replaceAll('{ukuran}', () => v.size)
-            .replaceAll('{warna}', () => v.color).replaceAll('{link}', () => cfg.link);
+            .replace('{produk}', cfg.name).replace('{ukuran}', v.size)
+            .replace('{warna}', v.color).replace('{link}', cfg.link);
           wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
-          wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
+          wa.setAttribute('aria-disabled', 'false');
         } else {
           $('#stock').textContent = v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
-          wa.href = '#'; wa.setAttribute('aria-disabled', 'true'); wa.setAttribute('tabindex', '-1');
+          wa.href = '#'; wa.setAttribute('aria-disabled', 'true');
         }
       }
 
@@ -146,9 +143,6 @@ const config = {
       }));
       sizeBtns.forEach((b) => b.addEventListener('click', () => { state.size = b.dataset.size; render(); }));
       $$('.thumb').forEach((t) => t.addEventListener('click', () => showImage(+t.dataset.i)));
-      $('#waBtn').addEventListener('click', (e) => {
-        if (e.currentTarget.getAttribute('aria-disabled') === 'true') e.preventDefault();
-      });
       render();
     })();
   </script>

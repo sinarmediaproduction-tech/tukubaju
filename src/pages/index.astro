@@ -1,16 +1,15 @@
 ---
 import Base from '../layouts/Base.astro';
 import ProductCard from '../components/ProductCard.astro';
-import { supabase, supabaseConfigured } from '../lib/supabase';
+import { supabase } from '../lib/supabase';
 
-const [{ data: cats }, { data: featured, error }] = await Promise.all([
+const [{ data: cats }, { data: featured }] = await Promise.all([
   supabase.from('categories').select('name, slug').order('sort_order'),
   supabase.from('catalog_products').select('*')
     .order('is_featured', { ascending: false })
     .order('created_at', { ascending: false })
     .limit(8),
 ]);
-if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
 ---
 <Base>
   <section class="hero wrap">

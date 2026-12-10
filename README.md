@@ -28,10 +28,6 @@ jadi tidak perlu mengubah kode untuk menggantinya.
    varian ukuran/warna/stok di `product_variants`, foto di bucket `product-images`
    lalu path-nya di `product_images`.
 
-> `schema.sql` aman dijalankan berulang kali (tabel dan data yang sudah ada tidak
-> dihapus; policy, trigger, dan view diperbarui ke versi terbaru). Jadi kalau ada
-> perubahan skema, cukup jalankan ulang file ini di SQL Editor.
-
 ## 2. Upload ke GitHub
 
 Lewat terminal:
@@ -64,36 +60,3 @@ cp .env.example .env   # isi URL dan anon key Supabase
 npm install
 npm run dev            # buka http://localhost:4321
 ```
-
-## Pemecahan masalah (dicatat 2026-12-10)
-
-### Muncul "Layanan sedang gangguan, coba lagi sebentar."
-Artinya variabel sudah terbaca, tapi query ke Supabase gagal. Buka `/status` di alamat Worker
-untuk melihat penyebab pastinya (`db.message`).
-
-| Pesan di `/status` | Penyebab | Solusi |
-|---|---|---|
-| `permission denied for table ...` | Role `anon` belum punya izin SELECT (policy RLS ada, tapi GRANT belum) | Jalankan SQL GRANT di bawah |
-| `Could not find the table ...` | `schema.sql` belum dijalankan | Jalankan `supabase/schema.sql` di SQL Editor |
-| `Invalid API key` | Key salah / bukan anon key | Pakai anon (public) key, bukan service role |
-| `urlValid: false` | URL salah | Harus `https://xxxx.supabase.co`, tanpa spasi/kutip/`/rest/v1` |
-
-Setelah mengubah variabel di Cloudflare, **deploy ulang** (variabel perlu ada di Build dan runtime).
-
-### SQL GRANT (jalankan sekali di Supabase > SQL Editor)
-```sql
-grant usage on schema public to anon, authenticated;
-
-grant select on public.categories, public.products, public.product_variants,
-               public.product_images, public.store_settings, public.catalog_products
-  to anon, authenticated;
-
-grant select on public.admins to authenticated;
-grant insert, update, delete on public.categories, public.products,
-               public.product_variants, public.product_images to authenticated;
-grant update on public.store_settings to authenticated;
-```
-
-### Catatan lain
-- `Base.astro`, `global.css`, `supabase.ts` di root zip adalah versi lama; yang dipakai ada di `src/`.
-- Setelah situs jalan, hapus `src/pages/status.ts` (halaman diagnosis sementara).
