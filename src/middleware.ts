@@ -1,0 +1,43 @@
+import { defineMiddleware } from 'astro:middleware';
+
+// Cache halaman publik di edge Cloudflare (Cache API) supaya pengunjung berikutnya
+// tidak memicu query ke Supabase lagi. Header Cache-Control "s-maxage" dari tiap halaman
+// menentukan lamanya. Catatan: Cache API hanya aktif di domain sendiri (bukan *.workers.dev);
+// di workers.dev kode ini aman, hanya tidak ada efek cache.
+const CACHEABLE = [/^\/$/, /^\/katalog\/?$/, /^\/produk\/[^/]+\/?$/];
+// Parameter pelacak tidak mengubah isi halaman, jangan sampai memecah cache
+const IGNORED = /^(utm_|fbclid|gclid|igshid|mc_|_ga)/i;
+
+export const onRequest = defineMiddleware(async (ctx, next) => {
+  const { request } = ctx;
+  const url = new URL(request.url);
+  const cache: Cache | undefined = (globalThis as any).caches?.default;
+  if (!cache || request.method !== 'GET' || !CACHEABLE.some((r) => r.test(url.pathname))) return next();
+  // Permintaan dengan cookie/otorisasi tidak pernah disimpan di cache bersama
+  if (request.headers.has('authorization') || request.headers.has('cookie')) return next();
+
+  // Kunci cache: parameter diurutkan & parameter pelacak dibuang
+  const key = new URL(url.origin + url.pathname);
+  [...url.searchParams.entries()]
+    .filter(([k]) => !IGNORED.test(k))
+    .sort(([a], [b]) => a.localeCompare(b))
+    .forEach(([k, v]) => key.searchParams.append(k, v));
+  const keyReq = new Request(key.toString(), { method: 'GET' });
+
+  const hit = await cache.match(keyReq);
+  if (hit) {
+    const res = new Response(hit.body, hit);
+    res.headers.set('x-cache', 'HIT');
+    return res;
+  }
+
+  const res = await next();
+  const cc = res.headers.get('cache-control') ?? '';
+  if (res.status === 200 && /s-maxage=\d+/.test(cc) && !res.headers.has('set-cookie')) {
+    const store = cache.put(keyReq, res.clone());
+    const wait = (ctx.locals as any).cfContext?.waitUntil;
+    if (wait) wait.call((ctx.locals as any).cfContext, store.catch(() => {})); else await store.catch(() => {});
+    res.headers.set('x-cache', 'MISS');
+  }
+  return res;
+});

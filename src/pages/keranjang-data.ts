@@ -4,7 +4,7 @@ import { supabase, imageUrl } from '../lib/supabase';
 export const prerender = false;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' };
+const headers = { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=20' };
 
 // Keranjang disimpan di HP pembeli (hanya id varian + jumlah). Halaman keranjang menanyakan
 // nama, harga, stok, dan foto TERBARU ke sini, jadi harga/stok di keranjang tidak pernah basi.

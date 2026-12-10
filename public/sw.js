@@ -1,5 +1,5 @@
 // Service worker katalog baju. Naikkan VERSI kalau isi PRECACHE berubah.
-const VERSI = 'v2';
+const VERSI = 'v3';
 const PAGES = `pages-${VERSI}`;
 const STATIC = `static-${VERSI}`;
 const IMGS = `imgs-${VERSI}`;
@@ -46,15 +46,15 @@ async function cacheDulu(req) {
   return res;
 }
 
-// Foto produk dari Supabase Storage: tampil cepat dari cache, diperbarui di belakang
+// Foto produk dari Supabase Storage: nama file unik & tidak pernah berubah, jadi cache dulu.
+// Foto yang sudah pernah dilihat tidak diunduh lagi (hemat kuota unduh Supabase).
 async function fotoSegar(req) {
   const cache = await caches.open(IMGS);
   const hit = await cache.match(req);
-  const jaringan = fetch(req).then((res) => {
-    if (res.ok || res.type === 'opaque') { cache.put(req, res.clone()); trim(IMGS, 40); }
-    return res;
-  }).catch(() => hit);
-  return hit || jaringan;
+  if (hit) return hit;
+  const res = await fetch(req);
+  if (res.ok || res.type === 'opaque') { cache.put(req, res.clone()); trim(IMGS, 200); }
+  return res;
 }
 
 self.addEventListener('fetch', (e) => {

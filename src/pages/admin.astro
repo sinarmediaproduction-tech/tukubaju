@@ -222,7 +222,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             const paths = (p.product_images || []).map((i) => i.storage_path);
             const { error } = await sb.from('products').delete().eq('id', id);
             if (error) return toast(errMsg(error), true);
-            if (paths.length) await sb.storage.from('product-images').remove(paths);
+            if (paths.length) await sb.storage.from('product-images').remove(paths.flatMap((x) => [x, 'thumbs/' + x]));
             toast('Produk dihapus'); await loadAll(); renderProducts();
           }
         };
@@ -576,10 +576,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $$('.i-item', f).forEach((el) => { const im = ed.images[+el.dataset.i]; if (im) im.color = $('.i-color', el).value.trim(); });
       }
 
-      // Kecilkan + ubah ke WebP supaya selalu di bawah batas 2 MB bucket
-      async function compress(file) {
+      // Kecilkan + ubah ke WebP. Foto penuh maks. 1200px (hemat kuota unduh Supabase),
+      // foto kecil 480px untuk kartu katalog.
+      async function compress(file, maxSide = 1200, qualities = [0.8, 0.68, 0.5], maxBytes = 1.9 * 1024 * 1024) {
         const bmp = await createImageBitmap(file);
-        const scale = Math.min(1, 1400 / Math.max(bmp.width, bmp.height));
+        const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
         const c = document.createElement('canvas');
         c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
         c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
@@ -592,14 +593,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             g.globalCompositeOperation = 'destination-over'; // latar putih untuk foto transparan
             g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height);
           }
-          for (const q of [0.85, 0.7, 0.5]) {
+          for (const q of qualities) {
             const blob = await new Promise((res) => c.toBlob(res, type, q));
             if (!blob || blob.type !== type) break;
-            if (blob.size < 1.9 * 1024 * 1024) return blob;
+            if (blob.size < maxBytes) return blob;
           }
         }
         throw new Error(`Foto "${file.name}" gagal diproses atau terlalu besar.`);
       }
+      const thumbOf = (p) => 'thumbs/' + p;
 
       async function save() {
         collect();
@@ -651,7 +653,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           // Foto: hapus yang dibuang, upload yang baru, simpan urutan
           if (ed.removedImgs.length) {
             const { error } = await sb.from('product_images').delete().in('id', ed.removedImgs.map((i) => i.id)); if (error) throw error;
-            await sb.storage.from('product-images').remove(ed.removedImgs.map((i) => i.path));
+            await sb.storage.from('product-images').remove(ed.removedImgs.flatMap((i) => [i.path, thumbOf(i.path)]));
             ed.removedImgs = [];
           }
           const semua = ed.images.map((im, i) => ({ im, i }));
@@ -670,9 +672,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
             const up = await sb.storage.from('product-images').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
             if (up.error) throw up.error;
+            // Foto kecil untuk katalog; kalau gagal, katalog otomatis memakai foto penuh
+            try {
+              const tb = await compress(im.file, 480, [0.75, 0.6, 0.45], 150 * 1024);
+              await sb.storage.from('product-images').upload(thumbOf(path), tb, { contentType: tb.type, cacheControl: '31536000' });
+            } catch (e) { /* abaikan */ }
             const { data, error } = await sb.from('product_images')
               .insert({ product_id: id, storage_path: path, alt: row.name, color: im.color || null, sort_order: i }).select('id').single();
-            if (error) { await sb.storage.from('product-images').remove([path]); throw error; } // jangan tinggalkan file yatim
+            if (error) { await sb.storage.from('product-images').remove([path, thumbOf(path)]); throw error; } // jangan tinggalkan file yatim
             im.id = data.id; im.path = path; im.file = null; im._o = imgSnap(im, i);
             btn.textContent = `Mengupload foto ${++selesai}/${baru.length}…`;
           });

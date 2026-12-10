@@ -10,7 +10,7 @@ const ukuran = params.get('ukuran') ?? '';
 const q = (params.get('q') ?? '').trim().slice(0, 60);
 const urut = params.get('urut') ?? 'baru';
 
-let query = supabase.from('catalog_products').select('*');
+let query = supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name');
 if (kategori) query = query.eq('category_slug', kategori);
 if (ukuran) query = query.contains('sizes', [ukuran]);
 if (q) query = query.ilike('name', `%${q.replace(/[%_,()]/g, ' ')}%`);
@@ -18,15 +18,22 @@ query = urut === 'murah' ? query.order('min_price', { ascending: true })
       : urut === 'mahal' ? query.order('min_price', { ascending: false })
       : query.order('created_at', { ascending: false });
 
-const [{ data: products }, { data: cats }] = await Promise.all([
-  query.limit(120),
+// Muat bertahap (36 per halaman) supaya satu kunjungan tidak menarik ratusan produk + foto
+const PER = 36;
+const hal = Math.min(6, Math.max(1, parseInt(params.get('hal') ?? '1', 10) || 1));
+const [{ data: rows }, { data: cats }] = await Promise.all([
+  query.limit(PER * hal + 1),
   supabase.from('categories').select('name, slug').order('sort_order'),
 ]);
+
+const products = rows?.slice(0, PER * hal);
+const adaLagi = (rows?.length ?? 0) > PER * hal;
 
 // Bangun URL filter dengan mempertahankan parameter lain
 const link = (key: string, val: string) => {
   const u = new URLSearchParams(params);
   if (val && u.get(key) !== val) u.set(key, val); else u.delete(key);
+  u.delete('hal');
   const s = u.toString();
   return '/katalog' + (s ? `?${s}` : '');
 };
@@ -34,13 +41,13 @@ const activeCat = cats?.find((c) => c.slug === kategori);
 const filtered = Boolean(q || ukuran || kategori);
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
 // max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
-Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
+Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=300');
 ---
 <Base title={activeCat ? activeCat.name : 'Katalog'}>
   <div class="wrap head">
     <h1>{activeCat ? activeCat.name : 'Semua koleksi'}</h1>
     <p class="count">
-      {products?.length ?? 0} produk
+      {products?.length ?? 0}{adaLagi ? '+' : ''} produk
       {filtered && <a href="/katalog">Hapus filter</a>}
     </p>
   </div>
@@ -85,8 +92,13 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
   <section class="wrap">
     {products && products.length > 0
-      ? <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < 2} prefetch={i < 4 ? 'viewport' : 'hover'} />)}</div>
+      ? <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < 2} />)}</div>
       : <p class="empty">Tidak ada baju yang cocok dengan filter ini. <a href="/katalog">Hapus semua filter</a></p>}
+    {adaLagi && hal < 6 && (
+      <div class="more-wrap">
+        <a class="btn more-btn" href={(() => { const u = new URLSearchParams(params); u.set('hal', String(hal + 1)); return '/katalog?' + u; })()} data-astro-prefetch="false">Muat lebih banyak</a>
+      </div>
+    )}
   </section>
 
   <script is:inline data-astro-rerun>
@@ -95,6 +107,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 </Base>
 
 <style>
+  .more-wrap { display: flex; justify-content: center; margin-top: 28px; }
+  .more-btn { background: var(--surface); color: var(--indigo); box-shadow: inset 0 0 0 1.5px var(--indigo); }
   .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0 10px; }
   .head h1 { font-size: clamp(1.3rem, 5.5vw, 2.6rem); }
   .count { margin: 0; color: var(--muted); font-size: .8rem; white-space: nowrap; }

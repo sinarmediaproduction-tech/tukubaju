@@ -1,6 +1,6 @@
 ---
 import Base from '../../layouts/Base.astro';
-import { supabase, supabaseConfigured, imageUrl, getSettings } from '../../lib/supabase';
+import { supabase, supabaseConfigured, imageUrl, thumbUrl, getSettings } from '../../lib/supabase';
 import { rupiah } from '../../lib/format';
 import ProductCard from '../../components/ProductCard.astro';
 
@@ -24,9 +24,9 @@ const variants = (p.product_variants ?? [])
   .map((v) => ({ id: v.id, size: v.size, color: v.color, hex: v.color_hex, stock: v.stock, price: v.price ?? p.base_price }));
 const images = (p.product_images ?? [])
   .sort((a, b) => a.sort_order - b.sort_order)
-  .map((i) => ({ url: imageUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
+  .map((i) => ({ url: imageUrl(i.storage_path)!, thumb: thumbUrl(i.storage_path)!, alt: i.alt ?? p.name, color: i.color }));
 // Produk tanpa foto tetap menampilkan gambar dummy
-if (images.length === 0) images.push({ url: imageUrl(null)!, alt: p.name, color: null });
+if (images.length === 0) images.push({ url: imageUrl(null)!, thumb: imageUrl(null)!, alt: p.name, color: null });
 const sizes = [...new Set(variants.map((v) => v.size))]
   .sort((a, b) => (SIZE_ORDER.indexOf(a) + 99) % 99 - (SIZE_ORDER.indexOf(b) + 99) % 99);
 const colors = [...new Map(variants.map((v) => [v.color, v.hex])).entries()];
@@ -37,7 +37,7 @@ const cat = Array.isArray(p.categories) ? p.categories[0] : p.categories;
 // Produk serupa (kategori sama). Kalau gagal, halaman tetap tampil tanpa bagian ini.
 let related: any[] = [];
 if (cat) {
-  const { data } = await supabase.from('catalog_products').select('*').eq('category_slug', cat.slug).neq('slug', p.slug).limit(4);
+  const { data } = await supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name').eq('category_slug', cat.slug).neq('slug', p.slug).limit(4);
   related = data ?? [];
 }
 const stockOf = (c: string, sz: string) => variants.find((v) => v.color === c && v.size === sz)?.stock ?? 0;
@@ -95,7 +95,7 @@ const config = {
           <div class="thumbs">
             {images.map((im, i) => (
               <button type="button" class="thumb" data-i={i} aria-label={`Foto ${i + 1}`} aria-pressed={i === 0 ? 'true' : 'false'}>
-                <img src={im.url} alt="" loading="lazy" width="120" height="160" />
+                <img src={im.thumb} onerror={im.thumb !== im.url ? `this.onerror=null;this.src='${im.url}'` : undefined} alt="" loading="lazy" width="120" height="160" />
               </button>
             ))}
           </div>

@@ -18,6 +18,6 @@ export const GET: APIRoute = async () => {
     }
   }
   return new Response(JSON.stringify({ worker: 'hidup', build: __BUILD__, config: configInfo, supabaseConfigured, db }, null, 2), {
-    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=30' },
   });
 };

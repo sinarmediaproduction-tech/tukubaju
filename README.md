@@ -111,3 +111,13 @@ Catatan:
 - Foto pertama menjadi sampul; geser dengan tombol panah. Isi kolom warna foto agar foto ikut berganti saat pembeli memilih warna itu.
 - Produk tanpa foto memakai gambar dummy. Set `USE_DUMMY_IMAGES = true` di `src/lib/supabase.ts` kalau ingin semua foto dummy.
 - Halaman `/admin` tidak diindeks mesin pencari dan hanya bisa menulis data kalau akun terdaftar di tabel `admins`.
+
+## Hemat kuota Supabase (free tier)
+
+Batas gratis yang paling cepat habis adalah **egress 5 GB/bulan**, terutama dari foto. Yang sudah diatur:
+
+- **Foto kecil untuk katalog**: saat upload, admin membuat foto penuh (maks. 1200px) dan foto kecil 480px di `thumbs/…`. Kartu katalog memakai foto kecil (±20–40 KB, bukan ±200 KB). Foto lama otomatis tetap tampil (fallback ke foto penuh); simpan ulang produk dengan foto baru untuk membuat versi kecilnya.
+- **Cache halaman di edge** (`src/middleware.ts`): beranda & katalog 5 menit, detail produk 2 menit. Aktif di domain sendiri; di `*.workers.dev` Cache API tidak bekerja (tidak merusak, hanya tanpa cache).
+- **Katalog dimuat bertahap** (36 produk per halaman + tombol "Muat lebih banyak"), query hanya kolom yang dipakai, dan prefetch kartu produk hanya saat disorot.
+- **Service worker** menyimpan foto yang sudah dilihat (tidak diunduh ulang).
+- **Keep-alive**: `.github/workflows/keepalive.yml` menyentuh database tiap 3 hari agar proyek tidak di-pause. Isi secret `SUPABASE_URL` dan `SUPABASE_ANON_KEY` di GitHub.

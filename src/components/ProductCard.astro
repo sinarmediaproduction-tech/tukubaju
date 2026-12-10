@@ -1,5 +1,5 @@
 ---
-import { imageUrl } from '../lib/supabase';
+import { imageUrl, thumbUrl } from '../lib/supabase';
 import { rupiah } from '../lib/format';
 
 interface Props {
@@ -10,7 +10,10 @@ interface Props {
   prefetch?: 'viewport' | 'hover';
 }
 const { p, eager = false, prefetch = 'hover' } = Astro.props;
-const img = imageUrl(p.cover_path);
+const full = imageUrl(p.cover_path);
+const img = thumbUrl(p.cover_path);
+// Foto lama belum punya versi kecil: kalau gagal dimuat, pakai foto penuh
+const fallback = img !== full ? `this.onerror=null;this.src='${full}'` : undefined;
 const out = p.total_stock <= 0;
 const low = !out && p.total_stock <= 5;
 
@@ -25,7 +28,7 @@ const colors = p.colors?.length ?? 0;
 <a class:list={['card', { 'card-out': out }]} href={`/produk/${p.slug}`} data-astro-prefetch={prefetch}>
   <div class="card-img">
     {img
-      ? <img src={img} alt={p.name} loading={eager ? 'eager' : 'lazy'} decoding="async" width="600" height="800" />
+      ? <img src={img} onerror={fallback} alt={p.name} loading={eager ? 'eager' : 'lazy'} decoding="async" width="600" height="800" />
       : <div style="width:100%;height:100%" aria-hidden="true"></div>}
     {out
       ? <span class="badge-out">Stok habis</span>

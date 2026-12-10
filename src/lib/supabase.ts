@@ -32,7 +32,7 @@ export const configInfo = {
 export const supabase = createClient(
   url || 'https://belum-diatur.supabase.co',
   key || 'belum-diatur',
-  { auth: { persistSession: false } }
+  { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false } }
 );
 
 /** Ganti ke true untuk memaksa semua foto memakai gambar dummy (produk tanpa foto selalu dummy) */
@@ -43,6 +43,14 @@ export const imageUrl = (path?: string | null) =>
   USE_DUMMY_IMAGES || !path
     ? DUMMY_IMG
     : supabase.storage.from('product-images').getPublicUrl(path).data.publicUrl;
+
+/** Foto kecil (±480px) untuk kartu katalog. Dibuat otomatis oleh admin saat upload;
+ *  foto lama yang belum punya versi kecil otomatis jatuh ke foto penuh (lihat onerror di kartu). */
+export const thumbPath = (path: string) => `thumbs/${path}`;
+export const thumbUrl = (path?: string | null) =>
+  USE_DUMMY_IMAGES || !path
+    ? DUMMY_IMG
+    : supabase.storage.from('product-images').getPublicUrl(thumbPath(path)).data.publicUrl;
 
 export type Settings = {
   store_name: string;
@@ -58,8 +66,8 @@ export const normalizeWa = (n: string) => {
 };
 
 // Pengaturan toko jarang berubah. Simpan sebentar di memori Worker supaya tiap halaman
-// tidak menunggu satu round trip ke Supabase lagi (perubahan di admin tampil <= 60 detik).
-const SETTINGS_TTL = 60_000;
+// tidak menunggu satu round trip ke Supabase lagi (perubahan di admin tampil <= 3 menit).
+const SETTINGS_TTL = 180_000;
 let settingsCache: { at: number; value: Settings } | null = null;
 let settingsInflight: Promise<Settings> | null = null;
 
