@@ -1,0 +1,50 @@
+/* Lapisan gaya toko (admin tidak ikut). Tema: nila, kertas label, dan jahitan. */
+body:not(.adm) {
+  --paper: #f6f7f9; --line: #dfe2ea; --nila-tua: #1b2750; --benang: #f2d27a;
+  --shadow: 0 1px 2px rgba(27,39,80,.06), 0 10px 28px -14px rgba(27,39,80,.28);
+  text-rendering: optimizeLegibility;
+}
+body:not(.adm) ::selection { background: var(--benang); color: var(--ink); }
+body:not(.adm) h1, body:not(.adm) h2 { text-wrap: balance; }
+body:not(.adm) .site-head { background: rgba(246,247,249,.9); }
+body:not(.adm) .brand { color: var(--nila-tua); font-size: 1.25rem; display: inline-flex; align-items: center; gap: 8px; }
+/* lubang label di depan nama toko */
+body:not(.adm) .brand::before { content: ''; width: 12px; height: 12px; border-radius: 50%; border: 3px solid var(--benang); }
+body:not(.adm) .site-nav a[aria-current="page"] { background: var(--nila-tua); color: #fff; }
+
+/* Hero: kain nila dengan jahitan benang kuning */
+body:not(.adm) .hero {
+  position: relative; isolation: isolate; padding: 32px 24px 30px; border-radius: 22px; gap: 12px; box-shadow: var(--shadow);
+  background:
+    repeating-linear-gradient(45deg, rgba(255,255,255,.035) 0 2px, transparent 2px 6px),
+    linear-gradient(150deg, #3b5090 0%, var(--indigo) 45%, var(--nila-tua) 100%);
+}
+body:not(.adm) .hero::after { content: ''; position: absolute; inset: 9px; border: 1.5px dashed rgba(242,210,122,.75); border-radius: 14px; pointer-events: none; z-index: -1; }
+body:not(.adm) .hero h1 { font-size: clamp(1.7rem, 7vw, 3.6rem); letter-spacing: -.025em; line-height: 1.08; max-width: 17ch; }
+body:not(.adm) .hero .btn { background: var(--benang); color: var(--nila-tua); }
+@media (min-width: 720px) { body:not(.adm) .hero { padding: 72px 60px; } }
+
+body:not(.adm) .sec-title { color: var(--nila-tua); }
+body:not(.adm) .sec-head { border-top: 1.5px dashed #c3c9da; margin-top: 28px; }
+body:not(.adm) .sec-head .sec-title { margin-top: 20px; }
+
+/* Kartu, chip, tombol */
+body:not(.adm) .card-img { background: #e9ebf1; box-shadow: var(--shadow); }
+body:not(.adm) .card-img::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px rgba(27,39,80,.08); pointer-events: none; }
+body:not(.adm) .card-price { color: var(--nila-tua); }
+body:not(.adm) .card-out .card-price { color: var(--muted); }
+body:not(.adm) .chip[aria-current="true"], body:not(.adm) .chip[aria-pressed="true"] { background: var(--nila-tua); border-color: var(--nila-tua); color: #fff; box-shadow: 0 0 0 2px var(--paper), 0 0 0 3.5px var(--nila-tua); }
+body:not(.adm) .btn:not(.btn-wa, .btn-cart, .more-btn) { box-shadow: 0 8px 18px -10px rgba(27,39,80,.7); }
+body:not(.adm) .field input:focus, body:not(.adm) .search select:focus { border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.15); }
+
+/* Detail produk: harga sebagai hang tag */
+body:not(.adm) .eyebrow { text-transform: none; letter-spacing: 0; font-size: .85rem; }
+body:not(.adm) .price { justify-self: start; background: var(--benang); color: var(--nila-tua); padding: 6px 18px 6px 34px; margin-top: 4px; clip-path: polygon(16px 0, 100% 0, 100% 100%, 16px 100%, 0 50%); }
+body:not(.adm) .head .price { background-image: radial-gradient(circle at 17px 50%, var(--paper) 0 4.5px, transparent 5px); }
+body:not(.adm) .info h2 { text-transform: none; letter-spacing: -.01em; font: 700 1.1rem var(--font-head); color: var(--nila-tua); }
+body:not(.adm) .info .avail, body:not(.adm) .info .steps-box, body:not(.adm) .info .desc { border-top: 1.5px dashed #c3c9da; }
+body:not(.adm) .steps-box li::before { background: var(--nila-tua); }
+
+/* Keranjang & footer */
+body:not(.adm) .cart .line, body:not(.adm) .cart .summary { box-shadow: var(--shadow); }
+body:not(.adm) .site-foot { border-top: 1.5px dashed #c3c9da; }
