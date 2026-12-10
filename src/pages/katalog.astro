@@ -94,28 +94,33 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 </Base>
 
 <style>
-  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 20px 0 14px; flex-wrap: wrap; }
-  .head h1 { font-size: clamp(1.7rem, 6vw, 2.6rem); }
-  .count { margin: 0; color: var(--muted); font-size: .9rem; }
-  .count a { margin-left: 10px; padding: 8px 0; }
-  .search { display: flex; gap: 8px; margin-bottom: 14px; }
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 14px 0 10px; }
+  .head h1 { font-size: clamp(1.3rem, 5.5vw, 2.6rem); }
+  .count { margin: 0; color: var(--muted); font-size: .8rem; white-space: nowrap; }
+  .count a { margin-left: 8px; padding: 6px 0; color: var(--indigo); font-weight: 500; }
+  .search { display: flex; gap: 8px; margin-bottom: 10px; }
   .field { position: relative; flex: 1; min-width: 0; }
-  .field svg { position: absolute; left: 16px; top: 50%; width: 20px; height: 20px; margin-top: -10px; stroke: var(--muted); fill: none; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+  .field svg { position: absolute; left: 14px; top: 50%; width: 18px; height: 18px; margin-top: -9px; stroke: var(--muted); fill: none; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
   .field input {
-    width: 100%; min-height: 50px; border: 1px solid var(--line); border-radius: 999px;
-    padding: 0 16px 0 44px; background: var(--surface); color: var(--ink);
+    width: 100%; min-height: var(--ctl-h); border: 1px solid var(--line); border-radius: 999px;
+    padding: 0 14px 0 40px; background: var(--surface); color: var(--ink);
   }
   .search select {
-    min-height: 50px; border: 1px solid var(--line); border-radius: 999px; padding: 0 14px;
-    background: var(--surface); color: var(--ink); max-width: 140px;
+    min-height: var(--ctl-h); border: 1px solid var(--line); border-radius: 999px; padding: 0 10px;
+    background: var(--surface); color: var(--ink); max-width: 118px; font-size: .88rem;
   }
-  .filters { display: grid; gap: 12px; padding-bottom: 20px; }
-  .frow { display: grid; gap: 6px; }
-  .flabel { font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  .filters { display: grid; gap: 8px; padding-bottom: 14px; }
+  .frow { display: grid; gap: 4px; }
+  .flabel { font-size: .74rem; font-weight: 600; color: var(--muted); }
   @media (min-width: 720px) {
     .head { padding: 36px 0 20px; }
-    .search { max-width: 560px; }
+    .count { font-size: .9rem; }
+    .search { max-width: 560px; margin-bottom: 14px; }
+    .search select { font-size: 1rem; max-width: 140px; padding: 0 14px; }
+    .field input { padding: 0 16px 0 44px; }
+    .field svg { left: 16px; width: 20px; height: 20px; margin-top: -10px; }
+    .flabel { font-size: .78rem; text-transform: uppercase; letter-spacing: .06em; }
     .frow { grid-template-columns: 84px 1fr; align-items: center; gap: 12px; }
-    .filters { padding-bottom: 28px; }
+    .filters { gap: 12px; padding-bottom: 28px; }
   }
 </style>
