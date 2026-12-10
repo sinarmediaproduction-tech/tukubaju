@@ -30,6 +30,10 @@ body {
   min-height: 100dvh; -webkit-tap-highlight-color: transparent;
 }
 body.has-tabbar { padding-bottom: calc(var(--tabbar-h) + var(--sab)); }
+/* Footer selalu menempel di dasar layar, walau isi halaman pendek */
+body:not(.adm) { display: flex; flex-direction: column; }
+body:not(.adm) > main { flex: 1 0 auto; }
+body:not(.adm) > .site-foot { flex-shrink: 0; }
 img { max-width: 100%; display: block; }
 a { color: inherit; }
 button, input, select, textarea { font: inherit; touch-action: manipulation; }
