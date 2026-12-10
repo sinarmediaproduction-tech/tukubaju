@@ -1,6 +1,7 @@
 -- =====================================================================
 -- KATALOG BAJU — Skema Supabase (Tahap 1)
--- Jalankan sekali di Supabase SQL Editor.
+-- Aman dijalankan berulang kali di Supabase SQL Editor: tabel & data yang
+-- sudah ada tidak dihapus, policy/trigger/view diperbarui ke versi terbaru.
 -- Dirancang supaya nanti bisa naik jadi toko online tanpa migrasi besar.
 -- =====================================================================
 
@@ -10,7 +11,7 @@ create extension if not exists pgcrypto;
 -- 1. TABEL
 -- ---------------------------------------------------------------------
 
-create table public.categories (
+create table if not exists public.categories (
   id          uuid primary key default gen_random_uuid(),
   name        text not null,
   slug        text not null unique,
@@ -18,7 +19,7 @@ create table public.categories (
   created_at  timestamptz not null default now()
 );
 
-create table public.products (
+create table if not exists public.products (
   id           uuid primary key default gen_random_uuid(),
   category_id  uuid references public.categories(id) on delete set null,
   name         text not null,
@@ -32,7 +33,7 @@ create table public.products (
 );
 
 -- Satu baris = satu kombinasi ukuran × warna. Harga & stok per varian.
-create table public.product_variants (
+create table if not exists public.product_variants (
   id          uuid primary key default gen_random_uuid(),
   product_id  uuid not null references public.products(id) on delete cascade,
   size        text not null,                 -- S, M, L, XL, All Size, ...
@@ -47,7 +48,7 @@ create table public.product_variants (
   unique (product_id, size, color)
 );
 
-create table public.product_images (
+create table if not exists public.product_images (
   id           uuid primary key default gen_random_uuid(),
   product_id   uuid not null references public.products(id) on delete cascade,
   storage_path text not null,                -- path di bucket product-images
@@ -58,7 +59,7 @@ create table public.product_images (
 );
 
 -- Pengaturan toko: selalu tepat satu baris (id = 1).
-create table public.store_settings (
+create table if not exists public.store_settings (
   id                  smallint primary key default 1 check (id = 1),
   store_name          text not null default 'Nama Toko',
   whatsapp_number     text not null default '628xxxxxxxxxx',  -- format 62..., tanpa + dan spasi
@@ -70,7 +71,7 @@ create table public.store_settings (
 insert into public.store_settings default values on conflict do nothing;
 
 -- Daftar admin. Diisi manual lewat SQL Editor (lihat bagian akhir).
-create table public.admins (
+create table if not exists public.admins (
   user_id    uuid primary key references auth.users(id) on delete cascade,
   created_at timestamptz not null default now()
 );
@@ -79,10 +80,10 @@ create table public.admins (
 -- 2. INDEKS
 -- ---------------------------------------------------------------------
 
-create index products_category_idx   on public.products (category_id);
-create index products_published_idx  on public.products (is_published, created_at desc);
-create index variants_product_idx    on public.product_variants (product_id);
-create index images_product_idx      on public.product_images (product_id, sort_order);
+create index if not exists products_category_idx   on public.products (category_id);
+create index if not exists products_published_idx  on public.products (is_published, created_at desc);
+create index if not exists variants_product_idx    on public.product_variants (product_id);
+create index if not exists images_product_idx      on public.product_images (product_id, sort_order);
 
 -- ---------------------------------------------------------------------
 -- 3. FUNGSI
@@ -109,10 +110,13 @@ begin
 end;
 $$;
 
-create trigger products_updated_at       before update on public.products
+drop trigger if exists products_updated_at on public.products;
+create trigger products_updated_at before update on public.products
   for each row execute function public.set_updated_at();
-create trigger variants_updated_at       before update on public.product_variants
+drop trigger if exists variants_updated_at on public.product_variants;
+create trigger variants_updated_at before update on public.product_variants
   for each row execute function public.set_updated_at();
+drop trigger if exists store_settings_updated_at on public.store_settings;
 create trigger store_settings_updated_at before update on public.store_settings
   for each row execute function public.set_updated_at();
 
@@ -151,13 +155,16 @@ alter table public.product_images   enable row level security;
 alter table public.store_settings   enable row level security;
 alter table public.admins           enable row level security;
 
+drop policy if exists categories_read on public.categories;
 create policy categories_read on public.categories
   for select to anon, authenticated using (true);
 
+drop policy if exists products_read on public.products;
 create policy products_read on public.products
   for select to anon, authenticated
   using (is_published or (select public.is_admin()));
 
+drop policy if exists variants_read on public.product_variants;
 create policy variants_read on public.product_variants
   for select to anon, authenticated
   using (
@@ -166,6 +173,7 @@ create policy variants_read on public.product_variants
     or (select public.is_admin())
   );
 
+drop policy if exists images_read on public.product_images;
 create policy images_read on public.product_images
   for select to anon, authenticated
   using (
@@ -179,6 +187,9 @@ do $$
 declare t text;
 begin
   foreach t in array array['categories','products','product_variants','product_images'] loop
+    execute format('drop policy if exists %1$I on public.%2$I', t || '_admin_insert', t);
+    execute format('drop policy if exists %1$I on public.%2$I', t || '_admin_update', t);
+    execute format('drop policy if exists %1$I on public.%2$I', t || '_admin_delete', t);
     execute format(
       'create policy %1$I on public.%2$I for insert to authenticated with check ((select public.is_admin()))',
       t || '_admin_insert', t);
@@ -191,14 +202,17 @@ begin
   end loop;
 end $$;
 
+drop policy if exists settings_read on public.store_settings;
 create policy settings_read on public.store_settings
   for select to anon, authenticated using (true);
+drop policy if exists settings_admin_update on public.store_settings;
 create policy settings_admin_update on public.store_settings
   for update to authenticated
   using ((select public.is_admin())) with check ((select public.is_admin()));
 
 -- Admin hanya bisa melihat barisnya sendiri; tidak ada policy tulis
 -- (penambahan admin dilakukan lewat SQL Editor).
+drop policy if exists admins_self_read on public.admins;
 create policy admins_self_read on public.admins
   for select to authenticated using (user_id = (select auth.uid()));
 
@@ -212,12 +226,15 @@ values ('product-images', 'product-images', true, 2097152,          -- maks 2 MB
         array['image/webp','image/jpeg','image/png','image/avif'])
 on conflict (id) do nothing;
 
+drop policy if exists product_images_admin_insert on storage.objects;
 create policy product_images_admin_insert on storage.objects
   for insert to authenticated
   with check (bucket_id = 'product-images' and (select public.is_admin()));
+drop policy if exists product_images_admin_update on storage.objects;
 create policy product_images_admin_update on storage.objects
   for update to authenticated
   using (bucket_id = 'product-images' and (select public.is_admin()));
+drop policy if exists product_images_admin_delete on storage.objects;
 create policy product_images_admin_delete on storage.objects
   for delete to authenticated
   using (bucket_id = 'product-images' and (select public.is_admin()));
