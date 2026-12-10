@@ -1,0 +1,4 @@
+{
+  // Nama harus sama dengan nama Worker di Cloudflare (tukubaju.…workers.dev)
+  "name": "tukubaju"
+}
