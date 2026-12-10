@@ -10,8 +10,9 @@ const [{ data: cats }, { data: featured }] = await Promise.all([
     .order('created_at', { ascending: false })
     .limit(8),
 ]);
-// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
-Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
+// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
+// max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
+Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 ---
 <Base>
   <section class="wrap">
@@ -37,7 +38,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
       <a href="/katalog" class="more">Lihat semua</a>
     </div>
     {featured && featured.length > 0
-      ? <div class="grid">{featured.map((p, i) => <ProductCard p={p} eager={i < 2} />)}</div>
+      ? <div class="grid">{featured.map((p, i) => <ProductCard p={p} eager={i < 2} prefetch={i < 4 ? 'viewport' : 'hover'} />)}</div>
       : <p class="empty">Belum ada produk yang tayang. Tambahkan produk dan centang “tayang” di panel admin.</p>}
   </section>
 </Base>

@@ -57,9 +57,26 @@ export const normalizeWa = (n: string) => {
   return d.startsWith('0') ? '62' + d.slice(1) : d;
 };
 
-export async function getSettings(): Promise<Settings> {
+// Pengaturan toko jarang berubah. Simpan sebentar di memori Worker supaya tiap halaman
+// tidak menunggu satu round trip ke Supabase lagi (perubahan di admin tampil <= 60 detik).
+const SETTINGS_TTL = 60_000;
+let settingsCache: { at: number; value: Settings } | null = null;
+let settingsInflight: Promise<Settings> | null = null;
+
+export function getSettings(): Promise<Settings> {
+  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL) return Promise.resolve(settingsCache.value);
+  settingsInflight ??= loadSettings().finally(() => { settingsInflight = null; });
+  return settingsInflight;
+}
+
+async function loadSettings(): Promise<Settings> {
   const { data } = await supabase.from('store_settings').select('*').eq('id', 1).single();
-  if (data) return { ...data, whatsapp_number: normalizeWa(data.whatsapp_number) };
+  if (data) {
+    const value = { ...data, whatsapp_number: normalizeWa(data.whatsapp_number) } as Settings;
+    settingsCache = { at: Date.now(), value };
+    return value;
+  }
+  if (settingsCache) return settingsCache.value; // Supabase sempat gagal: pakai data terakhir
   return {
     store_name: 'Nama Toko',
     whatsapp_number: '628xxxxxxxxxx',

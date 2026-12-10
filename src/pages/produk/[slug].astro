@@ -4,19 +4,19 @@ import { supabase, supabaseConfigured, imageUrl, getSettings } from '../../lib/s
 import { rupiah } from '../../lib/format';
 
 const { slug } = Astro.params;
-const { data: p, error } = await supabase
+const [{ data: p, error }, s] = await Promise.all([supabase
   .from('products')
   .select('id, name, slug, description, base_price, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)')
   .eq('slug', slug!)
   .eq('is_published', true)
-  .maybeSingle();
+  .maybeSingle(), getSettings()]);
 
 if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
 if (!p) return Astro.rewrite('/404');
-// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
-Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
+// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
+// max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
+Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
-const s = await getSettings();
 const SIZE_ORDER = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'All Size'];
 const variants = (p.product_variants ?? [])
   .filter((v) => v.is_active)
@@ -123,7 +123,7 @@ const config = {
   </div>
 
   <script is:inline type="application/json" id="cfg" set:html={JSON.stringify(config).replace(/</g, '\\u003c')}></script>
-  <script is:inline>
+  <script is:inline data-astro-rerun>
     (() => {
       const cfg = JSON.parse(document.getElementById('cfg').textContent);
       const fmt = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n);
@@ -221,6 +221,7 @@ const config = {
   .detail { display: grid; gap: 14px; padding-top: 6px; padding-bottom: calc(84px + var(--sab)); }
   .stage { position: relative; }
   .track {
+    view-transition-name: product-img; /* foto kartu di katalog meluncur jadi galeri */
     display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
     aspect-ratio: 1 / 1.1; max-height: 52svh; width: 100%; border-radius: var(--radius-img); background: #ecebe5;
   }

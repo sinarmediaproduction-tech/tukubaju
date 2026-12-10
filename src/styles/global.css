@@ -23,7 +23,7 @@
 @media (min-width: 720px) { :root { --gutter: 28px; --head-h: 64px; --ctl-h: 50px; --chip-h: 44px; --radius-img: 16px; } }
 
 *, *::before, *::after { box-sizing: border-box; }
-html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; }
+html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; overflow-anchor: none; }
 body {
   margin: 0; background: var(--paper); color: var(--ink);
   font-family: var(--font-body); font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
@@ -163,3 +163,19 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 /* Tombol pasang aplikasi (PWA) */
 .linkbtn { background: none; border: 0; padding: 8px 0; color: inherit; font: inherit; text-decoration: underline; cursor: pointer; }
 .ios-hint { flex-basis: 100%; margin: 2px 0 0; font-size: .8rem; }
+
+/* Transisi antar halaman (View Transitions): isi halaman memudar singkat, header & tab bar diam di tempat */
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: .16s !important; animation-timing-function: ease-out !important; }
+::view-transition-group(product-img) { animation-duration: .32s; animation-timing-function: cubic-bezier(.2, .7, .2, 1); }
+::view-transition-old(product-img), ::view-transition-new(product-img) { height: 100%; object-fit: cover; }
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
+}
+
+/* Bar progres navigasi */
+#navbar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 60; height: 3px; pointer-events: none;
+  background: var(--indigo); transform-origin: 0 50%; transform: scaleX(0); opacity: 0;
+}
+#navbar.on { opacity: 1; transform: scaleX(.85); transition: transform 6s cubic-bezier(.1, .6, .2, 1); }
+#navbar.done { opacity: 0; transform: scaleX(1); transition: transform .2s ease, opacity .3s .2s ease; }

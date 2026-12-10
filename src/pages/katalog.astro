@@ -32,8 +32,9 @@ const link = (key: string, val: string) => {
 };
 const activeCat = cats?.find((c) => c.slug === kategori);
 const filtered = Boolean(q || ukuran || kategori);
-// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
-Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
+// Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
+// max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
+Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 ---
 <Base title={activeCat ? activeCat.name : 'Katalog'}>
   <div class="wrap head">
@@ -52,7 +53,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
         <input id="cari" type="search" name="q" value={q} placeholder="Cari nama baju" aria-label="Cari nama baju" enterkeyhint="search" autocomplete="off" />
       </label>
-      <select name="urut" aria-label="Urutkan" onchange="this.form.submit()">
+      <select name="urut" aria-label="Urutkan" onchange="this.form.requestSubmit()">
         <option value="baru" selected={urut === 'baru'}>Terbaru</option>
         <option value="murah" selected={urut === 'murah'}>Termurah</option>
         <option value="mahal" selected={urut === 'mahal'}>Termahal</option>
@@ -84,11 +85,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 
   <section class="wrap">
     {products && products.length > 0
-      ? <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < 2} />)}</div>
+      ? <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < 2} prefetch={i < 4 ? 'viewport' : 'hover'} />)}</div>
       : <p class="empty">Tidak ada baju yang cocok dengan filter ini. <a href="/katalog">Hapus semua filter</a></p>}
   </section>
 
-  <script is:inline>
+  <script is:inline data-astro-rerun>
     if (location.hash === '#cari') document.getElementById('cari')?.focus();
   </script>
 </Base>

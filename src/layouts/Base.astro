@@ -1,5 +1,6 @@
 ---
 import '../styles/global.css';
+import { ClientRouter } from 'astro:transitions';
 import { getSettings, supabaseConfigured } from '../lib/supabase';
 
 interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; }
@@ -35,15 +36,19 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <!-- Font tidak menahan render pertama: teks tampil dulu dengan font cadangan, lalu berganti -->
+    <link rel="stylesheet" media="print" onload="this.media='all'" data-astro-transition-persist="fonts" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" /></noscript>
+    <!-- Pindah halaman tanpa muat ulang total: header, font, dan CSS tidak dimuat ulang -->
+    <ClientRouter />
   </head>
   <body class:list={[{ 'has-tabbar': tabbar }]}>
     <header class="site-head">
       <div class="wrap">
-        <a class="brand" href="/">{s.store_name}</a>
+        <a class="brand" href="/" data-astro-prefetch="viewport">{s.store_name}</a>
         <nav class="site-nav" aria-label="Navigasi utama">
-          <a href="/" aria-current={path === '/' ? 'page' : undefined}>Beranda</a>
-          <a href="/katalog" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>Katalog</a>
+          <a href="/" data-astro-prefetch="viewport" aria-current={path === '/' ? 'page' : undefined}>Beranda</a>
+          <a href="/katalog" data-astro-prefetch="viewport" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>Katalog</a>
           <a class="nav-wa" href={waLink} target="_blank" rel="noopener">Chat WhatsApp</a>
         </nav>
       </div>
@@ -63,20 +68,20 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
           <a href={waLink} target="_blank" rel="noopener">WhatsApp</a>
           {s.instagram_url && <a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a>}
           <button type="button" class="linkbtn" id="installBtn" hidden>Pasang aplikasi</button>
-          <a href="/admin" rel="nofollow">Login Admin</a>
+          <a href="/admin" rel="nofollow" data-astro-reload data-astro-prefetch="false">Login Admin</a>
         </nav>
         <p class="ios-hint" id="iosHint" hidden>Pasang di iPhone/iPad: ketuk tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.</p>
       </div>
     </footer>
     {tabbar && (
       <nav class="tabbar" aria-label="Menu bawah">
-        <a href="/" aria-current={path === '/' ? 'page' : undefined}>
+        <a href="/" data-astro-prefetch="viewport" aria-current={path === '/' ? 'page' : undefined}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" /></svg>Beranda
         </a>
-        <a href="/katalog" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>
+        <a href="/katalog" data-astro-prefetch="viewport" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>Katalog
         </a>
-        <a href="/katalog#cari">
+        <a href="/katalog#cari" data-astro-prefetch="viewport">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>Cari
         </a>
         <a href={waLink} target="_blank" rel="noopener">
@@ -86,19 +91,62 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
     )}
     <script is:inline>
       (() => {
+        // Skrip ini hanya boleh jalan sekali; halaman berikutnya masuk lewat router tanpa muat ulang
+        if (window.__tk) return;
+        window.__tk = true;
+
         if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
-        if (matchMedia('(display-mode: standalone)').matches || navigator.standalone) return;
-        const btn = document.getElementById('installBtn'), hint = document.getElementById('iosHint');
-        let deferred = null;
-        addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; btn.hidden = false; });
-        btn.addEventListener('click', async () => {
-          if (!deferred) return;
-          deferred.prompt(); await deferred.userChoice; deferred = null; btn.hidden = true;
-        });
-        addEventListener('appinstalled', () => { btn.hidden = true; });
+
+        // Tombol "Pasang aplikasi": elemennya diganti tiap pindah halaman, jadi status disimpan di sini
+        const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone;
         const ua = navigator.userAgent;
         const ios = /iphone|ipad|ipod/i.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-        if (ios && !/crios|fxios|edgios/i.test(ua)) hint.hidden = false;
+        const showIosHint = ios && !/crios|fxios|edgios/i.test(ua);
+        let deferred = null;
+        const sync = () => {
+          const btn = document.getElementById('installBtn'), hint = document.getElementById('iosHint');
+          if (!btn || !hint) return;
+          btn.hidden = standalone || !deferred;
+          hint.hidden = standalone || !showIosHint;
+        };
+        addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; sync(); });
+        addEventListener('appinstalled', () => { deferred = null; sync(); });
+        document.addEventListener('click', async (e) => {
+          if (!deferred || !e.target.closest || !e.target.closest('#installBtn')) return;
+          const d = deferred; deferred = null; sync();
+          d.prompt(); await d.userChoice;
+        });
+        document.addEventListener('astro:page-load', sync);
+        sync();
+
+        // Foto kartu yang diketuk meluncur jadi foto detail (nama hanya dipasang saat diketuk,
+        // supaya ratusan kartu tidak ikut dipotret oleh view transition)
+        let lastCard = null;
+        document.addEventListener('click', (e) => {
+          const card = e.target.closest && e.target.closest('a.card');
+          const img = card && card.querySelector('.card-img');
+          if (!img) return;
+          if (lastCard && lastCard !== img) lastCard.style.viewTransitionName = ''; // nama harus unik
+          img.style.viewTransitionName = 'product-img';
+          lastCard = img;
+        }, true);
+
+        // Bar progres tipis di atas layar, baru muncul kalau pindah halaman lebih dari 150 ms
+        const bar = document.createElement('div');
+        bar.id = 'navbar';
+        bar.setAttribute('aria-hidden', 'true');
+        document.documentElement.appendChild(bar);
+        let t;
+        document.addEventListener('astro:before-preparation', () => {
+          clearTimeout(t);
+          t = setTimeout(() => { bar.className = 'on'; }, 150);
+        });
+        document.addEventListener('astro:page-load', () => {
+          clearTimeout(t);
+          if (bar.className !== 'on') return;
+          bar.className = 'done';
+          setTimeout(() => { if (bar.className === 'done') bar.className = ''; }, 500);
+        });
       })();
     </script>
   </body>
