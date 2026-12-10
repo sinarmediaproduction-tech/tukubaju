@@ -277,7 +277,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <div class="adm-thumb" data-act="edit" role="button" tabindex="-1" aria-label="Edit ${esc(p.name)}">${cover ? `<img src="${esc(imgUrl(cover.storage_path))}" alt="" loading="lazy" decoding="async">` : ''}</div>
             <div class="pr-info" data-act="edit">
               <strong class="pr-name">${esc(p.name)}</strong>
-              <div class="pr-price">${p.discount_percent ? `<s>${rp(p.base_price)}</s> ${rp(Math.floor((p.base_price * (100 - p.discount_percent) + 50) / 100))} (-${p.discount_percent}%)` : rp(p.base_price)}${p.cost_price != null ? `<small>modal ${rp(p.cost_price)}</small>` : ''}</div>
+              <div class="pr-price">${p.discount_percent ? `<b class="pr-now">${rp(Math.floor((p.base_price * (100 - p.discount_percent) + 50) / 100))}</b><s>${rp(p.base_price)}</s><span class="pr-off">-${p.discount_percent}%</span>` : `<b class="pr-now">${rp(p.base_price)}</b>`}</div>
+              ${p.cost_price != null ? `<span class="pr-cost">Modal ${rp(p.cost_price)}</span>` : ''}
               <div class="pr-meta">
                 ${u ? `<span class="pr-pill ${u.rp < 0 ? 'bad' : 'good'}">Untung ${untungTxt(u)}</span>` : ''}
                 <span class="pr-pill ${stokCls}">${stokTxt}</span>
@@ -1560,4 +1561,23 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     .ed-cols { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); }
     .i-grid { grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); }
   }
+
+  /* ===== Kartu produk (rapi): harga akhir menonjol, tombol satu baris ===== */
+  .adm-row.pr { grid-template-columns: 76px minmax(0, 1fr); gap: 10px 14px; padding: 14px; }
+  .adm-row.pr .adm-thumb { width: 76px; border-radius: 10px; }
+  .adm-row.pr .pr-info { gap: 5px; }
+  .pr-name { font-size: 1rem; font-weight: 700; }
+  .pr-price { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; }
+  .pr-now { font: 700 1.2rem/1.2 var(--font-head); color: var(--ink); }
+  .pr-price s { font: 400 .82rem var(--font-body); color: var(--muted); }
+  .pr-off { font: 700 .72rem var(--font-body); color: #a32a1f; background: #fde8e6; padding: 2px 8px; border-radius: 999px; }
+  .pr-cost { font-size: .78rem; color: var(--muted); }
+  .pr-meta { margin-top: 3px; }
+  .adm-row.pr .pr-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 12px 0 0; border-top: 1px solid #efede6; }
+  .adm-row.pr .pr-sw { min-height: 36px; padding: 0 12px 0 10px; font-size: .82rem; border-color: #e3e1d8; }
+  .adm-row.pr .pr-end { display: flex; grid-column: auto; margin-left: auto; gap: 6px; }
+  .adm-row.pr .chip.pr-edit { min-height: 36px; padding: 0 20px; font-size: .84rem; }
+  .adm-row.pr .pr-ico { width: 36px; min-height: 36px; }
+  .adm-row.pr .pr-ico svg { width: 17px; height: 17px; }
+  @media (min-width: 720px) { .adm-row.pr, .pr-list .adm-row.pr { grid-template-columns: 84px minmax(0, 1fr); padding: 16px; } .adm-row.pr .adm-thumb { width: 84px; } }
 </style>
