@@ -42,25 +42,39 @@ const config = {
   link: Astro.url.href,
 };
 ---
-<Base title={p.name} description={p.description?.slice(0, 150) ?? undefined} image={images[0]?.url}>
+<Base title={p.name} description={p.description?.slice(0, 150) ?? undefined} image={images[0]?.url} tabbar={false}>
   <div class="wrap detail">
+    <a class="back" href={cat ? `/katalog?kategori=${cat.slug}` : '/katalog'} aria-label="Kembali ke katalog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7" /></svg>{cat ? cat.name : 'Katalog'}
+    </a>
     <div class="gallery">
-      <div class="main-img">
-        {images[0] ? <img id="mainImg" src={images[0].url} alt={images[0].alt} width="900" height="1200" /> : <div class="ph"></div>}
-      </div>
-      {images.length > 1 && (
-        <div class="thumbs">
+      <div class="stage">
+        <div class="track" id="track" tabindex="0" aria-label="Foto produk, geser untuk melihat lainnya">
           {images.map((im, i) => (
-            <button type="button" class="thumb" data-i={i} aria-label={`Foto ${i + 1}`} aria-pressed={i === 0 ? 'true' : 'false'}>
-              <img src={im.url} alt="" loading="lazy" width="120" height="160" />
-            </button>
+            <div class="slide">
+              <img src={im.url} alt={im.alt} width="900" height="1200" loading={i === 0 ? 'eager' : 'lazy'} fetchpriority={i === 0 ? 'high' : undefined} decoding="async" />
+            </div>
           ))}
         </div>
+        {images.length > 1 && <span class="pill" id="imgCount">1 / {images.length}</span>}
+      </div>
+      {images.length > 1 && (
+        <>
+          <div class="dots" aria-hidden="true">
+            {images.map((_, i) => <span class:list={['dot', { on: i === 0 }]}></span>)}
+          </div>
+          <div class="thumbs">
+            {images.map((im, i) => (
+              <button type="button" class="thumb" data-i={i} aria-label={`Foto ${i + 1}`} aria-pressed={i === 0 ? 'true' : 'false'}>
+                <img src={im.url} alt="" loading="lazy" width="120" height="160" />
+              </button>
+            ))}
+          </div>
+        </>
       )}
     </div>
 
     <div class="info">
-      {cat && <a class="crumb" href={`/katalog?kategori=${cat.slug}`}>{cat.name}</a>}
       <h1>{p.name}</h1>
       <span class="tag tag-lg" id="price">{rupiah(minPrice)}</span>
 
@@ -81,13 +95,18 @@ const config = {
         <fieldset>
           <legend>Ukuran</legend>
           <div class="chips">
-            {sizes.map((sz) => <button type="button" class="chip" data-size={sz} aria-pressed="false">{sz}</button>)}
+            {sizes.map((sz) => <button type="button" class="chip size" data-size={sz} aria-pressed="false">{sz}</button>)}
           </div>
         </fieldset>
       )}
 
-      <p class="stock" id="stock" aria-live="polite">Pilih warna dan ukuran.</p>
-      <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true" tabindex="-1">Pesan lewat WhatsApp</a>
+      <div class="buybar">
+        <div class="bb-info">
+          <strong id="barPrice">{rupiah(minPrice)}</strong>
+          <span class="stock" id="stock" aria-live="polite">Pilih warna dan ukuran.</span>
+        </div>
+        <a class="btn btn-wa" id="waBtn" href="#" target="_blank" rel="noopener" aria-disabled="true" tabindex="-1">Pesan via WhatsApp</a>
+      </div>
 
       {p.description && <div class="desc">{p.description.split('\n').filter((l) => l.trim()).map((l) => <p>{l}</p>)}</div>}
     </div>
@@ -120,29 +139,42 @@ const config = {
 
         const v = state.color && state.size ? find(state.color, state.size) : null;
         const wa = $('#waBtn');
+        const setPrice = (n) => { $('#price').textContent = fmt(n); $('#barPrice').textContent = fmt(n); };
         if (v && v.stock > 0) {
-          $('#price').textContent = fmt(v.price);
+          setPrice(v.price);
           $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
           const msg = cfg.template
             .replaceAll('{produk}', () => cfg.name).replaceAll('{ukuran}', () => v.size)
             .replaceAll('{warna}', () => v.color).replaceAll('{link}', () => cfg.link);
           wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
-          wa.textContent = 'Pesan lewat WhatsApp';
+          wa.textContent = 'Pesan via WhatsApp';
         } else {
-          wa.textContent = !cfg.variants.some((x) => x.stock > 0) ? 'Stok habis' : !state.color ? 'Pilih warna dulu' : !state.size ? 'Pilih ukuran dulu' : 'Pilih kombinasi lain';
-          $('#price').textContent = fmt(cfg.minPrice);
           const soldOut = !cfg.variants.some((x) => x.stock > 0);
+          wa.textContent = soldOut ? 'Stok habis' : !state.color ? 'Pilih warna dulu' : !state.size ? 'Pilih ukuran dulu' : 'Pilih kombinasi lain';
+          setPrice(cfg.minPrice);
           $('#stock').textContent = soldOut ? 'Stok habis.' : v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
           wa.href = '#'; wa.setAttribute('aria-disabled', 'true'); wa.setAttribute('tabindex', '-1');
         }
       }
 
-      function showImage(i) {
-        const im = cfg.images[i]; if (!im) return;
-        $('#mainImg').src = im.url; $('#mainImg').alt = im.alt;
+      // Galeri geser (swipe) dengan penanda posisi
+      const track = $('#track');
+      function mark(i) {
         $$('.thumb').forEach((t) => t.setAttribute('aria-pressed', +t.dataset.i === i));
+        $$('.dot').forEach((d, k) => d.classList.toggle('on', k === i));
+        if ($('#imgCount')) $('#imgCount').textContent = `${i + 1} / ${cfg.images.length}`;
       }
+      function showImage(i) {
+        if (!cfg.images[i]) return;
+        track.scrollTo({ left: i * track.clientWidth, behavior: 'smooth' });
+        mark(i);
+      }
+      let timer;
+      track.addEventListener('scroll', () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => mark(Math.round(track.scrollLeft / track.clientWidth)), 60);
+      }, { passive: true });
 
       colorBtns.forEach((b) => b.addEventListener('click', () => {
         state.color = b.dataset.color;
@@ -162,31 +194,64 @@ const config = {
 </Base>
 
 <style>
-  .detail { display: grid; gap: 32px; padding-top: 28px; }
-  @media (min-width: 860px) { .detail { grid-template-columns: 1.1fr 1fr; gap: 56px; padding-top: 44px; } }
-  .main-img { aspect-ratio: 3 / 4; border-radius: var(--radius-img); overflow: hidden; background: #ecebe5; }
-  .main-img img { width: 100%; height: 100%; object-fit: cover; }
-  .thumbs { display: flex; gap: 10px; margin-top: 12px; overflow-x: auto; }
-  .thumb { flex: 0 0 72px; aspect-ratio: 3 / 4; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; cursor: pointer; background: none; }
-  .thumb[aria-pressed="true"] { border-color: var(--ink); }
-  .thumb img { width: 100%; height: 100%; object-fit: cover; }
-  .info { display: grid; gap: 18px; align-content: start; }
-  @media (min-width: 860px) { .info { position: sticky; top: 84px; } }
-  .crumb { color: var(--muted); text-decoration: none; font-size: .92rem; }
-  .info h1 { font-size: clamp(1.7rem, 4vw, 2.5rem); }
-  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; }
-  legend { font-weight: 600; padding: 0; margin-bottom: 10px; }
-  .swatch { display: inline-flex; align-items: center; gap: 8px; }
-  .swatch i { width: 14px; height: 14px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
-  .stock { margin: 0; color: var(--muted); min-height: 1.5em; }
-  .btn-wa { width: 100%; }
-  @media (max-width: 859px) {
-    .btn-wa { position: fixed; left: 16px; right: 16px; width: auto; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 15; box-shadow: 0 6px 20px rgba(31,122,77,.35); }
-    .btn-wa[aria-disabled="true"] { opacity: 1; background: var(--muted); }
-    .detail { gap: 18px; padding-top: 12px; padding-bottom: 40px; }
-    .main-img { max-height: 68vh; width: 100%; }
-    :global(.site-foot) { padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .detail { display: grid; gap: 20px; padding-top: 12px; padding-bottom: calc(100px + var(--sab)); }
+  .stage { position: relative; }
+  .track {
+    display: flex; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; overscroll-behavior-x: contain;
+    aspect-ratio: 3 / 4; max-height: 72svh; width: 100%; border-radius: var(--radius-img); background: #ecebe5;
   }
-  .desc { border-top: 1px solid var(--line); padding-top: 18px; color: var(--ink); max-width: 62ch; }
+  .track::-webkit-scrollbar { display: none; }
+  .slide { flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; height: 100%; }
+  .slide img { width: 100%; height: 100%; object-fit: cover; }
+  .pill { position: absolute; right: 12px; bottom: 12px; background: rgba(29,36,51,.75); color: #fff; font-size: .78rem; font-weight: 600; padding: 3px 10px; border-radius: 999px; pointer-events: none; }
+  .dots { display: flex; justify-content: center; gap: 6px; margin-top: 12px; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--line); transition: background .2s, width .2s; }
+  .dot.on { background: var(--ink); width: 18px; border-radius: 999px; }
+  .thumbs { display: none; }
+
+  .info { display: grid; gap: 18px; align-content: start; }
+  .back { grid-column: 1 / -1; display: inline-flex; align-items: center; gap: 4px; min-height: 40px; color: var(--muted); text-decoration: none; font-size: .92rem; justify-self: start; }
+  .back svg { width: 18px; height: 18px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .info h1 { font-size: clamp(1.6rem, 6vw, 2.4rem); }
+  fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 10px; min-width: 0; }
+  legend { font-weight: 600; padding: 0; margin-bottom: 10px; }
+  .swatch { gap: 8px; }
+  .swatch i { width: 16px; height: 16px; border-radius: 50%; box-shadow: inset 0 0 0 1px rgba(0,0,0,.15); }
+  .size { min-width: 56px; }
+
+  /* Bar pesan menempel di bawah layar HP */
+  .buybar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 25;
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px var(--gutter) calc(10px + var(--sab));
+    background: rgba(255,255,255,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
+  }
+  .bb-info { display: grid; gap: 0; min-width: 0; flex: 0 1 44%; line-height: 1.25; }
+  .bb-info strong { font-family: var(--font-head); font-size: 1.1rem; }
+  .stock { margin: 0; color: var(--muted); font-size: .8rem; }
+  .buybar .btn { flex: 1; padding: 0 14px; white-space: nowrap; }
+  .buybar .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); }
+
+  .desc { border-top: 1px solid var(--line); padding-top: 18px; max-width: 62ch; }
   .desc p { margin: 0 0 .7em; }
+  :global(.site-foot) { padding-bottom: calc(90px + var(--sab)); }
+
+  /* Tablet & layar lebar: dua kolom, info menempel saat digulir */
+  @media (min-width: 720px) {
+    .detail { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 36px; padding-top: 28px; padding-bottom: 0; align-items: start; }
+    .gallery { position: sticky; top: calc(var(--head-h) + 16px); }
+    .track { max-height: calc(100svh - var(--head-h) - 140px); margin-inline: auto; }
+    .dots { display: none; }
+    .thumbs { display: flex; gap: 10px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; }
+    .thumb { flex: 0 0 64px; aspect-ratio: 3 / 4; padding: 0; border: 2px solid transparent; border-radius: 10px; overflow: hidden; cursor: pointer; background: none; }
+    .thumb[aria-pressed="true"] { border-color: var(--ink); }
+    .thumb img { width: 100%; height: 100%; object-fit: cover; }
+    .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; }
+    .bb-info strong { display: none; }
+    .bb-info { flex: none; }
+    .stock { font-size: .95rem; }
+    .buybar .btn { width: 100%; }
+    :global(.site-foot) { padding-bottom: 36px; }
+  }
+  @media (min-width: 1040px) { .detail { grid-template-columns: 1.1fr 1fr; gap: 56px; } }
 </style>

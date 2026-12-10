@@ -5,20 +5,22 @@ import { rupiah } from '../lib/format';
 interface Props {
   p: { slug: string; name: string; min_price: number; total_stock: number;
        sizes: string[] | null; colors: string[] | null; cover_path: string | null };
+  eager?: boolean;
 }
-const { p } = Astro.props;
+const { p, eager = false } = Astro.props;
 const img = imageUrl(p.cover_path);
 const out = p.total_stock <= 0;
-const meta = [p.colors?.length ? `${p.colors.length} warna` : null, p.sizes?.join(', ')]
-  .filter(Boolean).join(', ukuran ');
+const meta = [p.colors?.length ? `${p.colors.length} warna` : null, p.sizes?.length ? `Ukuran ${p.sizes.join(', ')}` : null]
+  .filter(Boolean).join(' · ');
 ---
 <a class:list={['card', { 'card-out': out }]} href={`/produk/${p.slug}`}>
   <div class="card-img">
     {img
-      ? <img src={img} alt={p.name} loading="lazy" decoding="async" width="600" height="800" />
+      ? <img src={img} alt={p.name} loading={eager ? 'eager' : 'lazy'} decoding="async" width="600" height="800" />
       : <div style="width:100%;height:100%" aria-hidden="true"></div>}
+    {out && <span class="badge-out">Stok habis</span>}
   </div>
   <span class="tag">{rupiah(p.min_price)}</span>
   <span class="card-name">{p.name}</span>
-  <span class="card-meta">{out ? 'Stok habis' : meta}</span>
+  {!out && meta && <span class="card-meta">{meta}</span>}
 </a>

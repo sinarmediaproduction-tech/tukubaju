@@ -2,20 +2,22 @@
 import '../styles/global.css';
 import { getSettings, supabaseConfigured } from '../lib/supabase';
 
-interface Props { title?: string; description?: string; image?: string | null; }
-const { title, description, image } = Astro.props;
+interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; }
+const { title, description, image, tabbar = true } = Astro.props;
 const s = await getSettings();
 const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
 const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
 const path = Astro.url.pathname;
 // WhatsApp butuh alamat gambar lengkap, dan tidak menampilkan SVG
 const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).href : null;
+const waLink = `https://wa.me/${s.whatsapp_number}`;
 ---
 <!doctype html>
 <html lang="id">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#fafaf7" />
     <title>{pageTitle}</title>
     <meta name="description" content={desc} />
     <meta property="og:title" content={pageTitle} />
@@ -29,14 +31,14 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
   </head>
-  <body>
+  <body class:list={[{ 'has-tabbar': tabbar }]}>
     <header class="site-head">
       <div class="wrap">
         <a class="brand" href="/">{s.store_name}</a>
         <nav class="site-nav" aria-label="Navigasi utama">
           <a href="/" aria-current={path === '/' ? 'page' : undefined}>Beranda</a>
           <a href="/katalog" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>Katalog</a>
-          <a href="/admin" rel="nofollow">Login Admin</a>
+          <a class="nav-wa" href={waLink} target="_blank" rel="noopener">Chat WhatsApp</a>
         </nav>
       </div>
     </header>
@@ -51,12 +53,28 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
     <footer class="site-foot">
       <div class="wrap">
         <span>© {new Date().getFullYear()} {s.store_name}</span>
-        <span>
-          <a href={`https://wa.me/${s.whatsapp_number}`} target="_blank" rel="noopener">WhatsApp</a>
-          {s.instagram_url && <> &nbsp;&nbsp;<a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a></>}
-          &nbsp;&nbsp;<a href="/admin" rel="nofollow">Login Admin</a>
-        </span>
+        <nav aria-label="Tautan footer">
+          <a href={waLink} target="_blank" rel="noopener">WhatsApp</a>
+          {s.instagram_url && <a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a>}
+          <a href="/admin" rel="nofollow">Login Admin</a>
+        </nav>
       </div>
     </footer>
+    {tabbar && (
+      <nav class="tabbar" aria-label="Menu bawah">
+        <a href="/" aria-current={path === '/' ? 'page' : undefined}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11.5 12 4l9 7.5M5.5 10v9.5h13V10" /></svg>Beranda
+        </a>
+        <a href="/katalog" aria-current={path.startsWith('/katalog') ? 'page' : undefined}>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.5" /><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.5" /><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.5" /></svg>Katalog
+        </a>
+        <a href="/katalog#cari">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>Cari
+        </a>
+        <a href={waLink} target="_blank" rel="noopener">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9.5L4 20.5z" /></svg>Chat
+        </a>
+      </nav>
+    )}
   </body>
 </html>

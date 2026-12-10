@@ -14,31 +14,49 @@ const [{ data: cats }, { data: featured }] = await Promise.all([
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 <Base>
-  <section class="hero wrap">
-    <h1>Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.</h1>
-    <p>Semua koleksi ada di sini lengkap dengan stok tiap ukuran dan warna.</p>
-    <a class="btn" href="/katalog">Lihat semua koleksi</a>
+  <section class="wrap">
+    <div class="hero">
+      <h1>Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.</h1>
+      <p>Semua koleksi lengkap dengan stok tiap ukuran dan warna.</p>
+      <a class="btn" href="/katalog">Lihat semua koleksi</a>
+    </div>
   </section>
 
   {cats && cats.length > 0 && (
-    <nav class="wrap chips cats" aria-label="Kategori">
-      {cats.map((c) => <a class="chip" href={`/katalog?kategori=${c.slug}`}>{c.name}</a>)}
+    <nav class="wrap" aria-label="Kategori">
+      <h2 class="sec-title">Kategori</h2>
+      <div class="chips scroll">
+        {cats.map((c) => <a class="chip" href={`/katalog?kategori=${c.slug}`}>{c.name}</a>)}
+      </div>
     </nav>
   )}
 
   <section class="wrap">
-    <h2 class="sec-title">Koleksi pilihan</h2>
+    <div class="sec-head">
+      <h2 class="sec-title">Koleksi pilihan</h2>
+      <a href="/katalog" class="more">Lihat semua</a>
+    </div>
     {featured && featured.length > 0
-      ? <div class="grid">{featured.map((p) => <ProductCard p={p} />)}</div>
+      ? <div class="grid">{featured.map((p, i) => <ProductCard p={p} eager={i < 2} />)}</div>
       : <p class="empty">Belum ada produk yang tayang. Tambahkan produk dan centang “tayang” di panel admin.</p>}
   </section>
 </Base>
 
 <style>
-  .hero { padding: 56px 0 28px; display: grid; gap: 16px; justify-items: start; }
-  .hero h1 { font-size: clamp(2rem, 6vw, 3.6rem); max-width: 16ch; }
-  .hero p { margin: 0; color: var(--muted); max-width: 46ch; font-size: 1.05rem; }
-  .cats { padding-bottom: 36px; }
-  @media (max-width: 719px) { .hero { padding: 28px 0 20px; } .hero .btn { width: 100%; } .cats { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 20px; } .cats .chip { white-space: nowrap; } }
-  .sec-title { font-size: 1.4rem; margin-bottom: 18px; }
+  .hero {
+    margin-top: 16px; padding: 32px 22px; border-radius: 24px; color: var(--indigo-ink);
+    background: radial-gradient(120% 140% at 100% 0%, #4a5f9e 0%, var(--indigo) 55%, #232f58 100%);
+    display: grid; gap: 14px; justify-items: start;
+  }
+  .hero h1 { font-size: clamp(1.9rem, 7vw, 3.4rem); max-width: 18ch; }
+  .hero p { margin: 0; opacity: .85; max-width: 44ch; font-size: 1.02rem; }
+  .hero .btn { background: #fff; color: var(--indigo); margin-top: 6px; }
+  .sec-title { font-size: 1.3rem; margin: 28px 0 14px; }
+  .sec-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+  .more { color: var(--muted); font-size: .92rem; padding: 8px 0; }
+  @media (max-width: 719px) { .hero .btn { width: 100%; } }
+  @media (min-width: 720px) {
+    .hero { margin-top: 28px; padding: 56px 48px; border-radius: 32px; }
+    .sec-title { font-size: 1.6rem; margin: 40px 0 18px; }
+  }
 </style>

@@ -31,67 +31,91 @@ const link = (key: string, val: string) => {
   return '/katalog' + (s ? `?${s}` : '');
 };
 const activeCat = cats?.find((c) => c.slug === kategori);
+const filtered = Boolean(q || ukuran || kategori);
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout)
 Astro.response.headers.set('Cache-Control', 'public, max-age=0, s-maxage=120');
 ---
 <Base title={activeCat ? activeCat.name : 'Katalog'}>
   <div class="wrap head">
     <h1>{activeCat ? activeCat.name : 'Semua koleksi'}</h1>
+    <p class="count">
+      {products?.length ?? 0} produk
+      {filtered && <a href="/katalog">Hapus filter</a>}
+    </p>
+  </div>
+
+  <div class="wrap">
     <form method="get" action="/katalog" class="search" role="search">
       {kategori && <input type="hidden" name="kategori" value={kategori} />}
       {ukuran && <input type="hidden" name="ukuran" value={ukuran} />}
-      <input type="search" name="q" value={q} placeholder="Cari nama baju" aria-label="Cari nama baju" />
+      <label class="field">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5" /><path d="m16 16 4.5 4.5" /></svg>
+        <input id="cari" type="search" name="q" value={q} placeholder="Cari nama baju" aria-label="Cari nama baju" enterkeyhint="search" autocomplete="off" />
+      </label>
       <select name="urut" aria-label="Urutkan" onchange="this.form.submit()">
         <option value="baru" selected={urut === 'baru'}>Terbaru</option>
-        <option value="murah" selected={urut === 'murah'}>Harga terendah</option>
-        <option value="mahal" selected={urut === 'mahal'}>Harga tertinggi</option>
+        <option value="murah" selected={urut === 'murah'}>Termurah</option>
+        <option value="mahal" selected={urut === 'mahal'}>Termahal</option>
       </select>
-      <button type="submit" class="chip">Cari</button>
     </form>
-  </div>
 
-  <div class="wrap filters">
-    {cats && cats.length > 0 && (
-      <div class="chips" aria-label="Kategori">
-        <a class="chip" href={link('kategori', '')} aria-current={!kategori ? 'true' : undefined}>Semua</a>
-        {cats.map((c) => (
-          <a class="chip" href={link('kategori', c.slug)} aria-current={kategori === c.slug ? 'true' : undefined}>{c.name}</a>
-        ))}
+    <div class="filters">
+      {cats && cats.length > 0 && (
+        <div class="frow">
+          <span class="flabel">Kategori</span>
+          <div class="chips scroll" aria-label="Kategori">
+            <a class="chip" href={link('kategori', '')} aria-current={!kategori ? 'true' : undefined}>Semua</a>
+            {cats.map((c) => (
+              <a class="chip" href={link('kategori', c.slug)} aria-current={kategori === c.slug ? 'true' : undefined}>{c.name}</a>
+            ))}
+          </div>
+        </div>
+      )}
+      <div class="frow">
+        <span class="flabel">Ukuran</span>
+        <div class="chips scroll" aria-label="Ukuran">
+          {SIZES.map((s) => (
+            <a class="chip" href={link('ukuran', s)} aria-current={ukuran === s ? 'true' : undefined}>{s}</a>
+          ))}
+        </div>
       </div>
-    )}
-    <div class="chips" aria-label="Ukuran">
-      {SIZES.map((s) => (
-        <a class="chip" href={link('ukuran', s)} aria-current={ukuran === s ? 'true' : undefined}>{s}</a>
-      ))}
     </div>
   </div>
 
   <section class="wrap">
     {products && products.length > 0
-      ? <><p class="count">{products.length} produk {(q || ukuran || kategori) && <a href="/katalog">Hapus filter</a>}</p><div class="grid">{products.map((p) => <ProductCard p={p} />)}</div></>
+      ? <div class="grid">{products.map((p, i) => <ProductCard p={p} eager={i < 2} />)}</div>
       : <p class="empty">Tidak ada baju yang cocok dengan filter ini. <a href="/katalog">Hapus semua filter</a></p>}
   </section>
+
+  <script is:inline>
+    if (location.hash === '#cari') document.getElementById('cari')?.focus();
+  </script>
 </Base>
 
 <style>
-  .head { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 16px; padding: 40px 0 20px; }
-  .head h1 { font-size: clamp(1.8rem, 5vw, 2.6rem); }
-  .search { display: flex; gap: 8px; flex: 1 1 320px; max-width: 460px; }
-  .search input, .search select {
-    min-height: 44px; border: 1px solid var(--line); border-radius: 999px;
-    padding: 0 16px; font: inherit; background: #fff; color: var(--ink);
+  .head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 20px 0 14px; flex-wrap: wrap; }
+  .head h1 { font-size: clamp(1.7rem, 6vw, 2.6rem); }
+  .count { margin: 0; color: var(--muted); font-size: .9rem; }
+  .count a { margin-left: 10px; padding: 8px 0; }
+  .search { display: flex; gap: 8px; margin-bottom: 14px; }
+  .field { position: relative; flex: 1; min-width: 0; }
+  .field svg { position: absolute; left: 16px; top: 50%; width: 20px; height: 20px; margin-top: -10px; stroke: var(--muted); fill: none; stroke-width: 1.8; stroke-linecap: round; pointer-events: none; }
+  .field input {
+    width: 100%; min-height: 50px; border: 1px solid var(--line); border-radius: 999px;
+    padding: 0 16px 0 44px; background: var(--surface); color: var(--ink);
   }
-  .search input { flex: 1; min-width: 0; }
-  .filters { display: grid; gap: 10px; padding-bottom: 28px; }
-  .filters .chips { flex-wrap: nowrap; overflow-x: auto; padding-bottom: 2px; scrollbar-width: none; }
-  .filters .chip { white-space: nowrap; }
-  .search { flex-wrap: wrap; }
-  @media (max-width: 520px) { .search input { flex-basis: 100%; } .search select { flex: 1; } }
-  .count a { margin-left: 10px; }
-  @media (max-width: 719px) {
-    .head { padding: 20px 0 14px; }
-    .search input, .search select { font-size: 16px; }
-    .filters .chips { margin-inline: -16px; padding-inline: 16px; }
+  .search select {
+    min-height: 50px; border: 1px solid var(--line); border-radius: 999px; padding: 0 14px;
+    background: var(--surface); color: var(--ink); max-width: 140px;
   }
-  .count { color: var(--muted); font-size: .9rem; margin: 0 0 14px; }
+  .filters { display: grid; gap: 12px; padding-bottom: 20px; }
+  .frow { display: grid; gap: 6px; }
+  .flabel { font-size: .78rem; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+  @media (min-width: 720px) {
+    .head { padding: 36px 0 20px; }
+    .search { max-width: 560px; }
+    .frow { grid-template-columns: 84px 1fr; align-items: center; gap: 12px; }
+    .filters { padding-bottom: 28px; }
+  }
 </style>
