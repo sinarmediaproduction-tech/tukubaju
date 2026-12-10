@@ -243,4 +243,18 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
     .cart .sum-title { display: block; }
     .cart .sum-note { font-size: .8rem; }
   }
+
+  /* Layar sentuh: tombol jumlah & hapus 44px */
+  @media (pointer: coarse) {
+    .cart .qty button, .cart .rm { width: 44px; height: 44px; }
+    .cart .qty output { min-width: 30px; }
+    .cart .linkbtn { padding: 12px 0; }
+  }
+  /* HP mendatar: daftar di kiri, ringkasan di kanan (tidak menutupi layar) */
+  @media (orientation: landscape) and (max-height: 500px) {
+    .cart .head { padding: 10px 0; }
+    .cart .layout { grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+    .cart .summary { position: sticky; top: 12px; bottom: auto; margin: 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); backdrop-filter: none; }
+    .cart .sum-title { display: block; }
+  }
 </style>

@@ -804,7 +804,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .v-head, .v-row { display: grid; grid-template-columns: 90px 1fr 46px 130px 80px 70px 40px; gap: 8px; align-items: center; }
   .v-head { font-size: .78rem; color: var(--muted); font-weight: 600; }
   .v-row { margin-bottom: 8px; }
-  @media (max-width: 720px) {
+  @media (max-width: 719px) {
     .v-head { display: none; }
     .v-row { grid-template-columns: 1fr 1fr 46px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; }
     .v-row { grid-template-columns: 1fr 1fr 72px; }
@@ -814,7 +814,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .v-f { min-width: 0; }
   .adm-form .v-row label.v-f { gap: 2px; font-size: .78rem; }
   .v-f span { display: none; }
-  @media (max-width: 720px) {
+  @media (max-width: 719px) {
     .adm-form input:not([type="checkbox"]):not([type="color"]), .adm-form select, .adm-form textarea, .adm-row input, .adm-gen input:not([type="color"]), .i-item input, .adm-search { font-size: 16px !important; }
     .adm-bar { gap: 8px; }
     .adm-bar nav { order: 3; width: 100%; flex-wrap: nowrap; }
@@ -934,5 +934,24 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     .st-sort { max-width: 118px; font-size: 16px; }
     .st-actions .chip { min-height: 34px; font-size: .78rem; padding-inline: 10px; }
     .st-head .chip { min-height: 34px; font-size: .78rem; padding-inline: 10px; }
+  }
+
+  /* ===== Layar sentuh & HP mendatar ===== */
+  @media (pointer: coarse) {
+    .adm-acts .chip, .adm-top .chip, .i-btns .chip, .st-actions .chip, .st-head .chip { min-height: 40px; }
+    .st-qty button { width: 44px; height: 44px; }
+    .st-qty input { height: 44px; }
+    .adm-checks label, .v-act { min-height: 44px; }
+    input[type="checkbox"] { width: 20px; height: 20px; }
+  }
+  @media (orientation: landscape) and (max-height: 500px) {
+    .adm-head { position: static; margin-bottom: 8px; }
+    .adm-save { position: static; }
+    .adm-toast { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+  }
+  /* Tablet tegak: baris varian tidak terlalu rapat */
+  @media (min-width: 720px) and (max-width: 1039px) {
+    .v-head, .v-row { grid-template-columns: 80px minmax(0, 1fr) 46px 120px 76px 64px 44px; gap: 6px; }
+    .st-stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 </style>

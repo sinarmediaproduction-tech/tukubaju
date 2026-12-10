@@ -486,4 +486,29 @@ const config = {
     :global(.site-foot) { padding-bottom: 36px; margin-top: 80px; }
   }
   @media (min-width: 1040px) { .detail { grid-template-columns: 1.1fr 1fr; gap: 56px; } }
+
+  /* Layar sentuh: tombol ketersediaan & thumbnail lebih lega */
+  @media (pointer: coarse) {
+    .avail button { min-height: 44px; min-width: 56px; }
+    .thumb { flex-basis: 72px; }
+    .back { min-height: 44px; }
+  }
+
+  /* HP dipegang mendatar (<720px lebar): dua kolom seperti tablet, bar pesan ikut mengalir */
+  @media (orientation: landscape) and (max-height: 500px) and (max-width: 719px) {
+    .detail { grid-template-columns: minmax(0, .9fr) minmax(0, 1fr); gap: 20px; padding-top: 8px; padding-bottom: 0; align-items: start; }
+    .gallery { position: sticky; top: 8px; }
+    .track { aspect-ratio: 3 / 4; max-height: calc(100svh - 16px); margin-inline: auto; }
+    .buybar { position: static; display: grid; gap: 10px; padding: 0; background: none; backdrop-filter: none; border: 0; }
+    .bb-info { flex: none; display: block; }
+    .bb-info strong { display: none; }
+    .bb-actions { display: grid; gap: 10px; }
+    .buybar .btn-wa, .buybar .btn-cart { flex: none; width: 100%; }
+    :global(.site-foot) { padding-bottom: 28px; margin-top: 24px; }
+  }
+  /* HP mendatar dengan lebar >=720px: galeri tidak boleh gepeng oleh header */
+  @media (orientation: landscape) and (max-height: 500px) and (min-width: 720px) {
+    .gallery { top: 8px; }
+    .track { max-height: calc(100svh - 16px); }
+  }
 </style>
