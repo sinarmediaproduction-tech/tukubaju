@@ -99,3 +99,9 @@ body:not(.adm) .card-price .was { font-size: .78em; margin-left: 6px; white-spac
 body:not(.adm) .badge-disc { position: absolute; right: 8px; top: 8px; background: #c4321f; color: #fff; font-size: .72rem; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
 body:not(.adm) .deal { display: flex; align-items: center; gap: 10px; margin: 0; }
 body:not(.adm) .deal b { color: #c4321f; font-size: .85rem; }
+
+/* Perlindungan foto: tidak bisa diseret, dipilih, atau ditahan lama untuk menyimpan (iOS/Android) */
+body:not(.adm) img {
+  -webkit-user-drag: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}

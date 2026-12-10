@@ -103,6 +103,18 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
         };
       })();
     </script>
+    <script is:inline>
+      // Perlindungan foto (penghalang ringan): menu klik kanan / tahan lama di foto, dan seret-lepas foto, dimatikan.
+      // Foto tetap bisa tampil dan dibagikan lewat tombol "Status WA" milik toko.
+      (() => {
+        if (window.__imgGuard) return;
+        window.__imgGuard = true;
+        const isImg = (e) => e.target && e.target.closest && e.target.closest('img, .track, .lb, .l-img, .card-img, picture');
+        for (const ev of ['contextmenu', 'dragstart']) {
+          document.addEventListener(ev, (e) => { if (document.body.classList.contains('adm')) return; if (isImg(e)) e.preventDefault(); }, true);
+        }
+      })();
+    </script>
   </head>
   <body class:list={[{ 'has-tabbar': tabbar }]}>
     <header class="site-head">
