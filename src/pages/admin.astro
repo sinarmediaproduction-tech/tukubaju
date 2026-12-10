@@ -509,8 +509,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <form id="sf" class="adm-form adm-card">
             <label>Nama toko<input name="store_name" value="${esc(s.store_name)}" required></label>
             <label>Nomor WhatsApp admin<input name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"></label>
-            <label>Template pesan WhatsApp<textarea name="wa_message_template" rows="5" required>${esc(s.wa_message_template)}</textarea></label>
-            <p class="adm-sub">Isi otomatis: <code>{produk}</code> <code>{ukuran}</code> <code>{warna}</code> <code>{link}</code></p>
+            <label>Template pesan WhatsApp<textarea name="wa_message_template" rows="10" required>${esc(s.wa_message_template)}</textarea></label>
+            <p class="adm-sub">Isi otomatis: <code>{produk}</code> <code>{warna}</code> <code>{ukuran}</code> <code>{harga}</code> <code>{link}</code>. Tulis *teks* untuk cetak tebal di WhatsApp.</p>
             <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
             <div class="adm-save"><button class="btn" type="submit">Simpan</button></div>
           </form>`;

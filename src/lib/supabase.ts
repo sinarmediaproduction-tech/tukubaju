@@ -63,7 +63,7 @@ export async function getSettings(): Promise<Settings> {
   return {
     store_name: 'Nama Toko',
     whatsapp_number: '628xxxxxxxxxx',
-    wa_message_template: 'Halo, saya mau pesan:\n{produk}\nUkuran: {ukuran}\nWarna: {warna}\n{link}',
+    wa_message_template: 'Halo kak, saya mau pesan:\n\n*{produk}*\nWarna: {warna}\nUkuran: {ukuran}\nHarga: {harga}\n\nLink produk:\n{link}\n\nMohon dicek ketersediaannya ya. Terima kasih!',
     instagram_url: null,
   };
 }

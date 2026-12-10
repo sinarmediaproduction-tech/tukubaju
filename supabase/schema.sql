@@ -63,7 +63,7 @@ create table if not exists public.store_settings (
   store_name          text not null default 'Nama Toko',
   whatsapp_number     text not null default '628xxxxxxxxxx',  -- format 62..., tanpa + dan spasi
   wa_message_template text not null default
-    E'Halo, saya mau pesan:\n{produk}\nUkuran: {ukuran}\nWarna: {warna}\n{link}',
+    E'Halo kak, saya mau pesan:\n\n*{produk}*\nWarna: {warna}\nUkuran: {ukuran}\nHarga: {harga}\n\nLink produk:\n{link}\n\nMohon dicek ketersediaannya ya. Terima kasih!',
   instagram_url       text,
   updated_at          timestamptz not null default now()
 );

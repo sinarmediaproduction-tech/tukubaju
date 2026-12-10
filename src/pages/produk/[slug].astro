@@ -145,7 +145,7 @@ const config = {
           $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
           const msg = cfg.template
             .replaceAll('{produk}', () => cfg.name).replaceAll('{ukuran}', () => v.size)
-            .replaceAll('{warna}', () => v.color).replaceAll('{link}', () => cfg.link);
+            .replaceAll('{warna}', () => v.color).replaceAll('{harga}', () => fmt(v.price)).replaceAll('{link}', () => cfg.link);
           wa.href = `https://wa.me/${cfg.wa}?text=${encodeURIComponent(msg)}`;
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
           wa.textContent = 'Pesan via WhatsApp';
