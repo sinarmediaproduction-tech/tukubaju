@@ -1051,7 +1051,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <label>Catatan pembayaran (opsional)<textarea name="payment_note" rows="3" maxlength="300" placeholder="Mis. Transfer maksimal 1x24 jam setelah dikonfirmasi.">${esc(s.payment_note || '')}</textarea></label>
             </fieldset>
             <div class="adm-save"><button class="btn" type="submit">Simpan</button></div>
-          </form>`;
+          </form>
+          <fieldset class="adm-pay adm-opt">
+            <legend>Optimasi foto lama</legend>
+            <p class="adm-sub">Foto yang diunggah sekarang sudah otomatis dikecilkan dan diubah ke WebP. Tombol ini merapikan foto produk lama yang belum punya versi kecil (thumbnail): dikecilkan maks. 1200px, diubah ke WebP, dan dibuatkan thumbnail 480px untuk katalog. Gratis, diproses di browser ini. Foto yang sudah dioptimalkan dilewati, jadi aman dijalankan berulang. Biarkan halaman ini terbuka sampai selesai.</p>
+            <div><button type="button" class="btn" id="optBtn">Optimalkan foto lama</button></div>
+            <p class="adm-sub" id="optOut" role="status" aria-live="polite"></p>
+          </fieldset>`;
+        $('#optBtn').onclick = optimizePhotos;
         // Daftar rekening: tiap baris = bank, nomor, atas nama
         const bankRow = (b = {}) => `<div class="bank-row">
             <input class="bk-bank" value="${esc(b.bank || '')}" maxlength="40" placeholder="Bank (mis. BCA)" aria-label="Nama bank">
@@ -1103,6 +1110,65 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           }).eq('id', 1);
           toast(error ? errMsg(error) : 'Pengaturan tersimpan (tampil di situs dalam ±2 menit)', !!error);
         };
+      }
+
+      // ---------------------------------------------------------------- optimasi foto lama
+      // Foto yang sudah punya thumbnail dianggap sudah dioptimalkan (unggahan baru selalu membuatnya) dan dilewati.
+      // Sisanya: unduh sekali, buat thumbnail 480px, dan kalau foto penuh masih besar/bukan WebP, ganti dengan
+      // versi WebP 1200px di path baru (path lama dihapus setelah database diperbarui).
+      async function optimizePhotos() {
+        const btn = $('#optBtn'), out = $('#optOut');
+        const bucket = sb.storage.from('product-images');
+        const say = (t) => { out.textContent = t; };
+        const pub = (p) => bucket.getPublicUrl(p).data.publicUrl;
+        btn.disabled = true;
+        try {
+          say('Memeriksa foto…');
+          const { data: rows, error } = await sb.from('product_images').select('id, storage_path');
+          if (error) throw error;
+          const todo = [];
+          await pool(rows || [], 6, async (r) => {
+            try { const h = await fetch(pub(thumbOf(r.storage_path)), { method: 'HEAD', cache: 'no-store' }); if (!h.ok) todo.push(r); }
+            catch { todo.push(r); }
+          });
+          if (!todo.length) { say(`Semua ${rows.length} foto sudah dioptimalkan.`); return; }
+
+          let done = 0, replaced = 0, failed = 0, saved = 0;
+          await pool(todo, 2, async (r) => {
+            try {
+              const res = await fetch(pub(r.storage_path), { cache: 'no-store' });
+              if (!res.ok) throw new Error('unduh');
+              const src = await res.blob();
+              const file = new File([src], 'foto', { type: src.type });
+              const dir = r.storage_path.split('/')[0];
+              const big = src.size > 300 * 1024 || src.type !== 'image/webp';
+              let full = null;
+              if (big) { try { full = await compress(file); } catch {} }
+              if (full && full.size < src.size * 0.9) {
+                const np = `${dir}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${full.type === 'image/webp' ? 'webp' : 'jpg'}`;
+                const tb = await compress(file, 480, [0.75, 0.6, 0.45], 150 * 1024);
+                const up = await bucket.upload(np, full, { contentType: full.type, cacheControl: '31536000' });
+                if (up.error) throw up.error;
+                const upT = await bucket.upload(thumbOf(np), tb, { contentType: tb.type, cacheControl: '31536000' });
+                if (upT.error) { await bucket.remove([np]); throw upT.error; }
+                const { error: e2 } = await sb.from('product_images').update({ storage_path: np }).eq('id', r.id);
+                if (e2) { await bucket.remove([np, thumbOf(np)]); throw e2; }
+                await bucket.remove([r.storage_path, thumbOf(r.storage_path)]);
+                replaced++; saved += src.size - full.size;
+              } else {
+                const tb = await compress(file, 480, [0.75, 0.6, 0.45], 150 * 1024);
+                const up = await bucket.upload(thumbOf(r.storage_path), tb, { contentType: tb.type, cacheControl: '31536000' });
+                if (up.error) throw up.error;
+              }
+            } catch (e) { failed++; console.warn('Optimasi foto gagal:', r.storage_path, e); }
+            say(`Memproses foto ${++done}/${todo.length}…`);
+          });
+          const kb = Math.round(saved / 1024);
+          say(`Selesai: ${todo.length - failed} foto dirapikan${replaced ? `, ${replaced} diganti versi lebih kecil (hemat ±${kb} KB)` : ''}${failed ? `, ${failed} gagal (jalankan lagi untuk mencoba ulang)` : ''}.`);
+          toast(failed ? 'Selesai, sebagian foto gagal' : 'Foto lama sudah dioptimalkan', !!failed);
+        } catch (e) {
+          say('Gagal: ' + errMsg(e)); toast(errMsg(e), true);
+        } finally { btn.disabled = false; }
       }
 
       boot();
@@ -1205,6 +1271,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .ord-pay { font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #eceae3; }
   .ord-pay-cod { background: #fde9c8; color: #8a4b00; }
   .ord-pay-transfer { background: #d9e7ff; color: #1f3f8f; }
+  .adm-opt { margin-top: 16px; background: var(--surface); }
   .adm-pay { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 10px; margin: 0; min-width: 0; }
   .adm-pay legend { font-weight: 700; padding: 0 6px; }
   .adm-check { display: flex !important; flex-direction: row !important; align-items: center; gap: 10px; font-weight: 500; }
