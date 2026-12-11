@@ -1551,7 +1551,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       }
 
       // ---------------------------------------------------------------- kategori
-      function renderCats() {
+      // keep: nama yang sedang diedit di baris lain (id -> teks), dipasang lagi setelah daftar digambar ulang
+      function renderCats(keep = null) {
         const P = state.products, C = state.cats;
         const ids = new Set(C.map((c) => c.id));
         const per = new Map(C.map((c) => [c.id, { n: 0, pub: 0 }]));
@@ -1609,10 +1610,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const next = C.reduce((m, c) => Math.max(m, c.sort_order || 0), 0) + 1;   // selalu di urutan paling bawah
           const { error } = await sb.from('categories').insert({ name, slug: slugify(name), sort_order: next });
           if (error) return toast(errMsg(error), true);
-          state.dirty = false; toast('Kategori ditambah'); await loadAll(); renderCats();
+          toast('Kategori ditambah');
+          const k = new Map($$('.cat.is-dirty').map((r) => [r.dataset.id, $('.c-name', r).value]));   // suntingan nama lain tetap ada
+          state.dirty = false; await loadAll(); renderCats(k);
         };
 
-        const list = $('#catList'); if (!list) return;
+        const list = $('#catList');
+        // Simpan/tambah/hapus satu kategori menggambar ulang daftar: suntingan di baris lain jangan ikut hilang
+        const pending = (except) => new Map($$('.cat.is-dirty').filter((r) => r.dataset.id !== except).map((r) => [r.dataset.id, $('.c-name', r).value]));
+        const redraw = async (except) => { const k = pending(except); state.dirty = false; await loadAll(); renderCats(k); };
+        if (!list) return;
         const syncDirty = () => { state.dirty = $$('.cat.is-dirty', list).length > 0; };
         list.oninput = (e) => {
           const inp = e.target.closest('.c-name'); if (!inp) return;
@@ -1624,6 +1631,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (e.key === 'Enter') { e.preventDefault(); $('.cat-save', inp.closest('.cat')).click(); }
           if (e.key === 'Escape') { inp.value = inp.dataset.orig; inp.dispatchEvent(new Event('input', { bubbles: true })); }
         };
+        // dipasang setelah list.oninput, supaya tanda "belum disimpan" ikut menyala
+        if (keep) keep.forEach((v, id) => { const inp = $(`.cat[data-id="${id}"] .c-name`, list); if (inp) { inp.value = v; inp.dispatchEvent(new Event('input', { bubbles: true })); } });
         const busy = (on) => list.classList.toggle('cat-wait', on);
         list.onclick = async (e) => {
           const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
@@ -1636,7 +1645,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             const { error } = await sb.from('categories').update({ name }).eq('id', id);
             busy(false);
             if (error) return toast(errMsg(error), true);
-            row.classList.remove('is-dirty'); syncDirty(); toast('Tersimpan'); await loadAll(); renderCats();
+            toast('Tersimpan'); await redraw(id);
           } else if (act === 'up' || act === 'down') {
             if (state.dirty && !confirm('Ada nama kategori yang belum disimpan. Lanjut ubah urutan dan buang perubahan itu?')) return;
             const arr = C.slice(), i = arr.indexOf(c), j = act === 'up' ? i - 1 : i + 1;
@@ -1658,7 +1667,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             const { error } = await sb.from('categories').delete().eq('id', id);
             busy(false);
             if (error) return toast(errMsg(error), true);
-            state.dirty = false; toast('Kategori dihapus'); await loadAll(); renderCats();
+            toast('Kategori dihapus'); await redraw(id);
           }
         };
       }
@@ -2694,4 +2703,23 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     body.adm .nav-i[aria-pressed="true"] { position: relative; }
   }
   @media (prefers-reduced-motion: reduce) { body.adm .adm-row.pr, body.adm .cat, body.adm .ord { transition: none; } }
+
+  /* =====================================================================
+     PERBAIKAN BUG
+     ===================================================================== */
+  /* 1) Layar sentuh: chip/tombol/isian ringkas gaya sinarkeu jangan sampai di bawah target sentuh 40–44px */
+  @media (pointer: coarse) {
+    body.adm .chip { min-height: 40px; padding-inline: 14px; }
+    body.adm .adm-top .chip, body.adm .dash-h .chip { min-height: 40px; }
+    body.adm .btn, body.adm .adm-top .btn { min-height: 44px; }
+    body.adm .adm-search, body.adm .st-sort { min-height: 44px; }
+    body.adm .adm-row.pr .chip.pr-edit, body.adm .adm-row.pr .pr-sw { min-height: 40px; }
+    /* 2) iPhone/iPad memperbesar halaman otomatis kalau huruf isian < 16px */
+    body.adm .adm-search, body.adm .st-sort, body.adm .c-name, body.adm .adm-form input, body.adm .adm-form select, body.adm .adm-form textarea { font-size: 16px; }
+  }
+  /* 3) HP: latar tombol Simpan lengket memakai warna kertas yang baru (dulu #f4f3ee, jadi tampak pita lebih gelap) */
+  @media (max-width: 899px) { body.adm .adm-save { background: linear-gradient(transparent, var(--paper) 45%); } }
+  /* 4) Angka statistik besar meluap/terpotong di kolom sempit (HP 2 kolom & kartu di dalam Laporan untung) */
+  body.adm .ord-report .st-card strong { font-size: 1.2rem; }
+  @media (max-width: 719px) { body.adm .st-card strong { font-size: 1.2rem; } body.adm .ord-report .st-card strong { font-size: 1.05rem; } }
 </style>
