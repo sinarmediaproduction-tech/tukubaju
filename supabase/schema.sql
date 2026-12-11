@@ -66,6 +66,7 @@ create table if not exists public.store_settings (
   wa_message_template text not null default
     E'Halo kak, saya mau pesan:\n\n*{produk}*\nWarna: {warna}\nUkuran: {ukuran}\nHarga: {harga}\n\nLink produk:\n{link}\n\nMohon dicek ketersediaannya ya. Terima kasih!',
   instagram_url       text,
+  store_address       text,                         -- tampil di footer; diatur di Admin > Pengaturan
   updated_at          timestamptz not null default now()
 );
 insert into public.store_settings default values on conflict do nothing;

@@ -16,7 +16,6 @@ const path = Astro.url.pathname;
 const canonicalUrl = new URL(canonical ?? (path.length > 1 ? path.replace(/\/+$/, '') : path), Astro.url.origin).href;
 // WhatsApp butuh alamat gambar lengkap, dan tidak menampilkan SVG
 const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).href : null;
-const waLink = `https://wa.me/${s.whatsapp_number}`;
 ---
 <!doctype html>
 <html lang="id">
@@ -168,12 +167,13 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
     <main><slot /></main>
     <footer class="site-foot">
       <div class="wrap">
-        <span>© {new Date().getFullYear()} {s.store_name}</span>
+        <div class="foot-info">
+          <span>© {new Date().getFullYear()} {s.store_name}</span>
+          {s.store_address && <address class="foot-addr">{s.store_address}</address>}
+        </div>
         <nav aria-label="Tautan footer">
-          <a href={waLink} target="_blank" rel="noopener">WhatsApp</a>
           {s.instagram_url && <a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a>}
           <button type="button" class="linkbtn" id="installBtn" hidden>Pasang aplikasi</button>
-          <a href="/admin" rel="nofollow" data-astro-reload data-astro-prefetch="false">Login Admin</a>
         </nav>
         <p class="ios-hint" id="iosHint" hidden>Pasang di iPhone/iPad: ketuk tombol Bagikan, lalu pilih “Tambah ke Layar Utama”.</p>
       </div>

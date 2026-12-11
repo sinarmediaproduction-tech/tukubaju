@@ -84,6 +84,8 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 /* Footer */
 .site-foot { border-top: 1px solid var(--line); margin-top: 36px; padding: 20px 0 28px; color: var(--muted); font-size: .85rem; }
 .site-foot .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; }
+.site-foot .foot-info { display: flex; flex-direction: column; gap: 4px; min-width: 0; max-width: 46ch; }
+.site-foot .foot-addr { font-style: normal; white-space: pre-line; overflow-wrap: anywhere; }
 .site-foot nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .site-foot a { display: inline-block; padding: 6px 0; }
 @media (min-width: 720px) { .site-foot { margin-top: 80px; padding: 28px 0 36px; font-size: .92rem; } }

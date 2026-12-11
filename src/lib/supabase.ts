@@ -57,6 +57,7 @@ export type Settings = {
   whatsapp_number: string;
   wa_message_template: string;
   instagram_url: string | null;
+  store_address: string | null;
   cod_enabled: boolean;
   transfer_enabled: boolean;
   bank_accounts: BankAccount[];
@@ -121,6 +122,8 @@ async function loadSettings(): Promise<Settings> {
     const value = {
       ...data,
       whatsapp_number: normalizeWa(data.whatsapp_number),
+      // Kolom alamat bisa belum ada kalau migrasi 2026-12-14_store_address.sql belum dijalankan
+      store_address: String(data.store_address ?? '').trim() || null,
       cod_enabled: data.cod_enabled ?? true,
       transfer_enabled: data.transfer_enabled ?? false,
       bank_accounts: cleanBanks(data.bank_accounts),
@@ -138,6 +141,7 @@ async function loadSettings(): Promise<Settings> {
     whatsapp_number: '628xxxxxxxxxx',
     wa_message_template: 'Halo kak, saya mau pesan:\n\n*{produk}*\nWarna: {warna}\nUkuran: {ukuran}\nHarga: {harga}\n\nLink produk:\n{link}\n\nMohon dicek ketersediaannya ya. Terima kasih!',
     instagram_url: null,
+    store_address: null,
     cod_enabled: true,
     transfer_enabled: false,
     bank_accounts: [],

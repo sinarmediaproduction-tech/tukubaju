@@ -1028,6 +1028,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <label>Nomor WhatsApp admin<input name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"></label>
               <p class="adm-sub">Pesanan dari keranjang dikirim ke nomor ini. Isi pesannya disusun otomatis dari keranjang, alamat, dan metode pembayaran pembeli.</p>
               <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
+              ${'store_address' in s ? '' : '<p class="adm-err">Kolom alamat toko belum ada di database. Jalankan supabase/migrations/2026-12-14_store_address.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+              <label>Alamat toko (tampil di footer, opsional)<textarea name="store_address" rows="3" maxlength="200" placeholder="Mis. Jl. Merdeka No. 10, Magetan, Jawa Timur">${esc(s.store_address || '')}</textarea></label>
             </fieldset>
 
             <fieldset class="adm-pay">
@@ -1104,6 +1106,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const { error } = await sb.from('store_settings').update({
             store_name: f.get('store_name').trim(), whatsapp_number: f.get('whatsapp_number').replace(/\D/g, ''),
             instagram_url: ig || null,
+            ...('store_address' in s ? { store_address: (f.get('store_address') || '').trim().slice(0, 200) || null } : {}),
             cod_enabled: !!f.get('cod_enabled'), transfer_enabled: !!f.get('transfer_enabled'),
             bank_accounts: banks, payment_note: (f.get('payment_note') || '').trim() || null,
             ...('hero_slides' in s ? { hero_slides: hero.length ? hero : hero0.slice(0, 1), hero_interval: +f.get('hero_interval') || 5 } : {}),
