@@ -15,8 +15,8 @@ export const GET: APIRoute = async () => {
     start_url: '/?source=pwa',
     scope: '/',
     display: 'standalone',
-    background_color: '#fafaf7',
-    theme_color: '#fafaf7',
+    background_color: '#f6f7f9',
+    theme_color: '#f6f7f9',
     icons: [
       { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
       { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

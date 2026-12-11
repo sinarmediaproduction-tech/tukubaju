@@ -46,6 +46,7 @@ const stockOf = (c: string, sz: string) => variants.find((v) => v.color === c &&
 // Data terstruktur agar Google bisa menampilkan harga & ketersediaan
 const ld = {
   '@context': 'https://schema.org', '@type': 'Product', name: p.name,
+  url: Astro.url.origin + Astro.url.pathname.replace(/\/+$/, ''),
   description: p.description ?? undefined, image: images.map((i) => i.url),
   offers: {
     '@type': 'AggregateOffer', priceCurrency: 'IDR', lowPrice: minPrice, highPrice: Math.max(minPrice, ...prices),
@@ -60,10 +61,11 @@ const config = {
   template: s.wa_message_template,
   minPrice, minWas,
   name: p.name,
-  link: Astro.url.href,
+  // Tanpa parameter pelacak (?fbclid=…): tautan ini dibagikan pembeli dan ikut tersimpan di cache halaman
+  link: Astro.url.origin + Astro.url.pathname.replace(/\/+$/, ''),
 };
 ---
-<Base title={p.name} description={p.description?.slice(0, 150) ?? undefined} image={images[0]?.url} tabbar={false}>
+<Base title={p.name} description={p.description?.replace(/\s+/g, ' ').trim().slice(0, 155) || undefined} image={images[0]?.url} tabbar={false}>
   <div class="wrap detail">
     <div class="topbar">
       <a class="back" href={cat ? `/katalog?kategori=${cat.slug}` : '/katalog'} aria-label="Kembali ke katalog">
@@ -261,10 +263,13 @@ const config = {
 
       colorBtns.forEach((b) => b.addEventListener('click', () => {
         state.color = b.dataset.color;
-        if (state.size && !(find(state.color, state.size)?.stock > 0)) state.size = null;
+        // Ukuran yang sudah dipilih tidak tersedia di warna ini: lepaskan dan beri tahu, jangan diam-diam
+        let dropped = null;
+        if (state.size && !(find(state.color, state.size)?.stock > 0)) { dropped = state.size; state.size = null; }
         const idx = cfg.images.findIndex((im) => im.color === state.color);
         if (idx >= 0) showImage(idx);
         render();
+        if (dropped) note(`Ukuran ${dropped} untuk warna ${state.color} sedang habis. Pilih ukuran lain.`);
       }));
       sizeBtns.forEach((b) => b.addEventListener('click', () => { state.size = b.dataset.size; render(); }));
       $$('.thumb').forEach((t) => t.addEventListener('click', () => showImage(+t.dataset.i)));

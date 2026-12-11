@@ -13,7 +13,7 @@ const pay = {
 // Isi keranjang ada di HP pembeli; halaman ini hanya kerangka, jadi aman di-cache sebentar
 Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 ---
-<Base title="Keranjang">
+<Base title="Keranjang" noindex>
   <div class="wrap cart" id="cart" data-wa={s.whatsapp_number} data-pay={JSON.stringify(pay)}>
     <div class="head">
       <h1>Keranjang <span class="count" id="count"></span></h1>

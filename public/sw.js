@@ -1,5 +1,5 @@
 // Service worker katalog baju. Naikkan VERSI kalau isi PRECACHE berubah.
-const VERSI = 'v3';
+const VERSI = 'v4';
 const PAGES = `pages-${VERSI}`;
 const STATIC = `static-${VERSI}`;
 const IMGS = `imgs-${VERSI}`;
@@ -48,13 +48,18 @@ async function cacheDulu(req) {
 
 // Foto produk dari Supabase Storage: nama file unik & tidak pernah berubah, jadi cache dulu.
 // Foto yang sudah pernah dilihat tidak diunduh lagi (hemat kuota unduh Supabase).
+// Foto diminta dengan CORS (Supabase mengizinkannya) supaya jawabannya bukan "opaque".
+// Jawaban opaque dihitung browser kira-kira 7 MB per foto terhadap kuota penyimpanan situs,
+// sehingga 200 foto bisa memenuhi kuota dan membuat cache gagal/terhapus sendiri.
 async function fotoSegar(req) {
   const cache = await caches.open(IMGS);
-  const hit = await cache.match(req);
+  const hit = await cache.match(req.url);
   if (hit) return hit;
-  const res = await fetch(req);
-  if (res.ok || res.type === 'opaque') { cache.put(req, res.clone()); trim(IMGS, 200); }
-  return res;
+  let res = null;
+  try { res = await fetch(req.url, { mode: 'cors', credentials: 'omit' }); } catch { /* CORS/jaringan gagal */ }
+  if (!res) return fetch(req);            // cadangan: apa adanya, tidak disimpan
+  if (res.ok) { cache.put(req.url, res.clone()); trim(IMGS, 200); }
+  return res;                             // 404 (mis. thumbnail foto lama) dikembalikan apa adanya, tanpa unduh ulang
 }
 
 self.addEventListener('fetch', (e) => {

@@ -4,12 +4,16 @@ import '../styles/store.css';
 import { ClientRouter } from 'astro:transitions';
 import { getSettings, supabaseConfigured } from '../lib/supabase';
 
-interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; }
-const { title, description, image, tabbar = true } = Astro.props;
+interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; canonical?: string; noindex?: boolean; }
+const { title, description, image, tabbar = true, canonical, noindex = false } = Astro.props;
 const s = await getSettings();
 const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
 const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
 const path = Astro.url.pathname;
+// Alamat baku halaman: tanpa parameter pelacak (utm, fbclid, dst.) dan tanpa garis miring penutup.
+// Dipakai untuk canonical & og:url, juga supaya halaman yang tersimpan di cache tidak membawa
+// parameter milik pengunjung pertama.
+const canonicalUrl = new URL(canonical ?? (path.length > 1 ? path.replace(/\/+$/, '') : path), Astro.url.origin).href;
 // WhatsApp butuh alamat gambar lengkap, dan tidak menampilkan SVG
 const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).href : null;
 const waLink = `https://wa.me/${s.whatsapp_number}`;
@@ -25,9 +29,16 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={desc} />
     <meta property="og:type" content="website" />
-    <meta property="og:url" content={Astro.url.href} />
+    <meta property="og:site_name" content={s.store_name} />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:url" content={canonicalUrl} />
+    <link rel="canonical" href={canonicalUrl} />
+    {noindex && <meta name="robots" content="noindex, follow" />}
     {ogImage && <meta property="og:image" content={ogImage} />}
     <meta name="twitter:card" content={ogImage ? 'summary_large_image' : 'summary'} />
+    <meta name="twitter:title" content={pageTitle} />
+    <meta name="twitter:description" content={desc} />
+    {ogImage && <meta name="twitter:image" content={ogImage} />}
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />

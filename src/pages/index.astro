@@ -60,28 +60,42 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
 <script>
   // Ganti teks beranda otomatis. Berhenti saat disentuh/diarahkan kursor, dan tidak jalan
   // kalau pengunjung memilih mengurangi animasi di perangkatnya.
-  const hero = document.querySelector<HTMLElement>('.hero[data-interval]');
-  const slides = hero ? [...hero.querySelectorAll<HTMLElement>('.hero-slide')] : [];
-  if (hero && slides.length > 1) {
+  // Skrip modul ini hanya dijalankan SEKALI oleh browser, tetapi beranda bisa dibuka berkali-kali
+  // lewat ClientRouter (tanpa muat ulang). Karena itu pengaturannya dipasang ulang di setiap
+  // "astro:page-load" dan dibersihkan sebelum halaman diganti; kalau tidak, teks beranda
+  // berhenti berganti begitu pembeli kembali ke beranda dari halaman lain.
+  let cleanup: (() => void) | undefined;
+
+  function initHero() {
+    cleanup?.(); cleanup = undefined;
+    const hero = document.querySelector<HTMLElement>('.hero[data-interval]');
+    const slides = hero ? [...hero.querySelectorAll<HTMLElement>('.hero-slide')] : [];
+    if (!hero || slides.length < 2) return;
     const dots = [...hero.querySelectorAll<HTMLButtonElement>('.hero-dots button')];
     const delay = Math.max(3000, Number(hero.dataset.interval) || 5000);
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    let cur = 0, timer: number | undefined;
+    const ac = new AbortController();
+    const on = { signal: ac.signal };
+    let cur = 0, timer: number | undefined, resume: number | undefined;
     const show = (n: number) => {
       cur = (n + slides.length) % slides.length;
       slides.forEach((el, i) => { el.classList.toggle('on', i === cur); el.setAttribute('aria-hidden', String(i !== cur)); });
       dots.forEach((d, i) => d.classList.toggle('on', i === cur));
     };
-    const stop = () => { clearInterval(timer); timer = undefined; };
-    const start = () => { if (!reduce && !timer && !document.hidden) timer = window.setInterval(() => show(cur + 1), delay); };
-    dots.forEach((d) => d.addEventListener('click', () => { show(+d.dataset.i!); stop(); start(); }));
-    hero.addEventListener('mouseenter', stop);
-    hero.addEventListener('mouseleave', start);
-    hero.addEventListener('touchstart', stop, { passive: true });
-    hero.addEventListener('touchend', () => { stop(); setTimeout(start, delay); }, { passive: true });
-    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()));
+    const stop = () => { clearInterval(timer); timer = undefined; clearTimeout(resume); };
+    const start = () => { if (!reduce && !timer && !document.hidden && !ac.signal.aborted) timer = window.setInterval(() => show(cur + 1), delay); };
+    dots.forEach((d) => d.addEventListener('click', () => { show(+d.dataset.i!); stop(); start(); }, on));
+    hero.addEventListener('mouseenter', stop, on);
+    hero.addEventListener('mouseleave', start, on);
+    hero.addEventListener('touchstart', stop, { passive: true, signal: ac.signal });
+    hero.addEventListener('touchend', () => { stop(); resume = window.setTimeout(start, delay); }, { passive: true, signal: ac.signal });
+    document.addEventListener('visibilitychange', () => (document.hidden ? stop() : start()), on);
     start();
+    cleanup = () => { stop(); ac.abort(); };
   }
+
+  document.addEventListener('astro:page-load', initHero);
+  document.addEventListener('astro:before-swap', () => { cleanup?.(); cleanup = undefined; });
 </script>
 
 <style>

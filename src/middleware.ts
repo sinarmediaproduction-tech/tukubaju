@@ -5,9 +5,33 @@ import { getCacheVersion } from './lib/cachever';
 // tidak memicu query ke Supabase lagi. Header Cache-Control "s-maxage" dari tiap halaman
 // menentukan lamanya. Catatan: Cache API hanya aktif di domain sendiri (bukan *.workers.dev);
 // di workers.dev kode ini aman, hanya tidak ada efek cache.
-const CACHEABLE = [/^\/$/, /^\/katalog\/?$/, /^\/produk\/[^/]+\/?$/];
-// Parameter pelacak tidak mengubah isi halaman, jangan sampai memecah cache
-const IGNORED = /^(utm_|fbclid|gclid|igshid|mc_|_ga)/i;
+const CACHEABLE = [/^\/$/, /^\/katalog\/?$/, /^\/produk\/[^/]+\/?$/, /^\/sitemap\.xml$/];
+
+// Kunci cache dibuat dari parameter yang BENAR-BENAR mengubah isi halaman saja.
+// Sebelumnya parameter tak dikenal (?x=1, ?source=pwa, ?fbclid=…) membuat kunci baru, sehingga
+// setiap pengunjung dari iklan/bagikan-link/bot memicu query ke Supabase lagi dan halaman
+// yang tersimpan bisa memuat parameter milik pengunjung pertama.
+// Beranda, detail produk, dan sitemap: isi tidak bergantung pada query, jadi semua parameter dibuang.
+// Katalog: hanya kategori, ukuran, q, urut, hal (nilai dirapikan persis seperti di katalog.astro).
+function cacheKeyUrl(url: URL): URL | null {
+  const path = url.pathname.replace(/\/+$/, '') || '/'; // /katalog/ dan /katalog satu kunci
+  const key = new URL(url.origin + path);
+  if (path !== '/katalog') return key;
+  const p = url.searchParams;
+  const kategori = p.get('kategori') ?? '';
+  const ukuran = p.get('ukuran') ?? '';
+  const q = (p.get('q') ?? '').trim().slice(0, 60);
+  const urut = p.get('urut');
+  const hal = Math.min(6, Math.max(1, parseInt(p.get('hal') ?? '1', 10) || 1));
+  // Nilai aneh/terlalu panjang: layani langsung tanpa cache, jangan mengotori cache
+  if (kategori.length > 60 || ukuran.length > 20) return null;
+  if (kategori) key.searchParams.set('kategori', kategori);
+  if (ukuran) key.searchParams.set('ukuran', ukuran);
+  if (q) key.searchParams.set('q', q);
+  if (urut === 'murah' || urut === 'mahal') key.searchParams.set('urut', urut);
+  if (hal > 1) key.searchParams.set('hal', String(hal));
+  return key;
+}
 
 export const onRequest = defineMiddleware(async (ctx, next) => {
   const { request } = ctx;
@@ -17,14 +41,10 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
   // Permintaan dengan cookie/otorisasi tidak pernah disimpan di cache bersama
   if (request.headers.has('authorization') || request.headers.has('cookie')) return next();
 
-  // Kunci cache: parameter diurutkan & parameter pelacak dibuang
-  const key = new URL(url.origin + url.pathname);
+  const key = cacheKeyUrl(url);
+  if (!key) return next();
   // Versi cache: dinaikkan oleh /api/purge saat admin menyimpan perubahan
   key.searchParams.set('_v', await getCacheVersion(cache, url.origin));
-  [...url.searchParams.entries()]
-    .filter(([k]) => !IGNORED.test(k))
-    .sort(([a], [b]) => a.localeCompare(b))
-    .forEach(([k, v]) => key.searchParams.append(k, v));
   const keyReq = new Request(key.toString(), { method: 'GET' });
 
   const hit = await cache.match(keyReq);

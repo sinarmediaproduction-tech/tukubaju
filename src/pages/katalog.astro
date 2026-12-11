@@ -43,7 +43,11 @@ const filtered = Boolean(q || ukuran || kategori);
 // max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
 Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
 ---
-<Base title={activeCat ? activeCat.name : 'Katalog'}>
+<Base
+  title={activeCat ? activeCat.name : 'Katalog'}
+  canonical={'/katalog' + (kategori ? `?kategori=${encodeURIComponent(kategori)}` : '')}
+  noindex={Boolean(q)}
+>
   <div class="wrap head">
     <h1>{activeCat ? activeCat.name : 'Semua koleksi'}</h1>
     <p class="count">
@@ -103,6 +107,41 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
 
   <script is:inline data-astro-rerun>
     if (location.hash === '#cari') document.getElementById('cari')?.focus();
+
+    // "Muat lebih banyak": tambahkan produk di bawah daftar yang sudah ada, tanpa pindah halaman.
+    // Sebelumnya tombol ini membuka ulang halaman (ClientRouter) sehingga layar meloncat ke atas
+    // dan pembeli kehilangan posisi gulirnya. Kalau gagal, tetap jalan seperti tautan biasa.
+    (() => {
+      const wrap = document.querySelector('.more-wrap');
+      const grid = document.querySelector('main .grid');
+      if (!wrap || !grid) return;
+      wrap.addEventListener('click', async (e) => {
+        const b = e.target.closest && e.target.closest('.more-btn');
+        if (!b || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+        e.preventDefault();
+        if (b.getAttribute('aria-busy') === 'true') return;
+        const href = b.href, label = b.textContent;
+        b.setAttribute('aria-busy', 'true'); b.textContent = 'Memuat…';
+        try {
+          const res = await fetch(href, { headers: { accept: 'text/html' } });
+          if (!res.ok) throw new Error('http');
+          const doc = new DOMParser().parseFromString(await res.text(), 'text/html');
+          const fresh = [...doc.querySelectorAll('main .grid > a.card')].slice(grid.children.length);
+          if (!fresh.length) throw new Error('kosong');
+          fresh.forEach((n) => grid.appendChild(document.importNode(n, true)));
+          const next = doc.querySelector('.more-btn');
+          if (next) { b.href = next.getAttribute('href'); b.textContent = label; b.removeAttribute('aria-busy'); }
+          else wrap.remove();
+          const cnt = doc.querySelector('.count'), mine = document.querySelector('.count');
+          if (cnt && mine) mine.innerHTML = cnt.innerHTML;
+          // Alamat ikut diperbarui (tombol Kembali & muat ulang tetap menampilkan daftar yang sama)
+          history.replaceState({ ...(history.state || {}) }, '', href);
+          grid.children[grid.children.length - fresh.length]?.focus({ preventScroll: true });
+        } catch (err) {
+          location.href = href;
+        }
+      });
+    })();
   </script>
 </Base>
 
