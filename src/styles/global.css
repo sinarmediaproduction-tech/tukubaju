@@ -236,8 +236,11 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* HP: footer diringkas jadi baris hak cipta saja (alamat, tautan, dan petunjuk pasang disembunyikan) */
+/* HP: footer hanya tampil di halaman keranjang, berisi baris hak cipta saja */
 @media (max-width: 719px) {
+  .site-foot:not(.foot-m) { display: none; }
   .site-foot .foot-addr, .site-foot nav, .site-foot .ios-hint { display: none; }
   .site-foot .wrap { justify-content: center; text-align: center; }
+  /* ruang bawah supaya tidak tertutup bar total + tombol pesan di keranjang */
+  body:not(.adm) .site-foot.foot-m { margin-top: 0; padding: 12px 0 84px; }
 }
