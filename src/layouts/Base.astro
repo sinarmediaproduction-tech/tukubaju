@@ -87,6 +87,16 @@ const waLink = `https://wa.me/${s.whatsapp_number}`;
           },
           remove: (v) => write(read().filter((i) => i.v !== v)),
           clear: () => write([]),
+          // Ingatan singkat (hanya selama tab terbuka) berisi nama/harga/foto varian yang baru dilihat,
+          // supaya halaman keranjang langsung tampil penuh tanpa menunggu server; datanya tetap
+          // disegarkan dari server begitu keranjang terbuka.
+          info() { try { const l = JSON.parse(sessionStorage.getItem('tk-cart-info-v1')); return Array.isArray(l) ? l : []; } catch { return []; } },
+          remember(rows) {
+            try {
+              const old = this.info().filter((o) => !rows.some((r) => r.id === o.id));
+              sessionStorage.setItem('tk-cart-info-v1', JSON.stringify([...rows, ...old].slice(0, 30)));
+            } catch {}
+          },
         };
         // Keranjang diubah dari tab lain
         addEventListener('storage', (e) => { if (e.key === KEY) fire(); });

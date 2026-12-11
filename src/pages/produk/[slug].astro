@@ -61,6 +61,7 @@ const config = {
   template: s.wa_message_template,
   minPrice, minWas,
   name: p.name,
+  slug: p.slug,
   // Tanpa parameter pelacak (?fbclid=…): tautan ini dibagikan pembeli dan ikut tersimpan di cache halaman
   link: Astro.url.origin + Astro.url.pathname.replace(/\/+$/, ''),
 };
@@ -352,6 +353,13 @@ const config = {
         el.textContent = msg;
         if (withLink) { const a = document.createElement('a'); a.href = '/keranjang'; a.textContent = ' Lihat keranjang'; a.className = 'cart-go'; el.appendChild(a); }
       };
+      // Bekali halaman keranjang dengan data varian ini, supaya langsung tampil tanpa menunggu server
+      const seed = (v) => {
+        try {
+          const im = cfg.images.find((i) => i.color === v.color) || cfg.images[0];
+          window.tkCart.remember([{ id: v.id, slug: cfg.slug, name: cfg.name, color: v.color, size: v.size, price: v.price, was: v.was, stock: v.stock, image: im ? im.url : '' }]);
+        } catch {}
+      };
       $('#cartBtn').addEventListener('click', () => {
         const btn = $('#cartBtn');
         const v = state.color && state.size ? find(state.color, state.size) : null;
@@ -359,6 +367,7 @@ const config = {
           note(!state.color && colorBtns.length ? 'Pilih warna dulu.' : !state.size ? 'Pilih ukuran dulu.' : 'Kombinasi ini sedang habis.');
           return;
         }
+        seed(v);
         const r = window.tkCart.add(v.id, 1, v.stock);
         if (r.ok) { flash(btn, 'Ditambahkan ✓'); note(`Di keranjang: ${r.q} pcs.`, true); }
         else if (r.reason === 'full') note(`Keranjang penuh (maks. ${window.tkCart.MAX_LINES} jenis). Pesan dulu yang ada.`, true);
@@ -370,6 +379,7 @@ const config = {
         if (e.currentTarget.getAttribute('aria-disabled') === 'true') return e.preventDefault();
         const v = state.color && state.size ? find(state.color, state.size) : null;
         if (!v || v.stock <= 0) return e.preventDefault();
+        seed(v);
         if (!window.tkCart.items().some((i) => i.v === v.id)) {
           const r = window.tkCart.add(v.id, 1, v.stock);
           if (!r.ok) {

@@ -22,6 +22,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
     <p class="status" id="status" role="status" aria-live="polite">Memuat keranjang…</p>
 
+    <div class="ord-done" id="ordDone" role="status" hidden>
+      <strong>Pesanan dikirim ke WhatsApp ✓</strong>
+      <span>Kode pesanan <b id="ordCode"></b>. Tunggu konfirmasi admin di chat, dan jangan transfer sebelum dikonfirmasi. WhatsApp tidak terbuka? Tekan tombol pesan sekali lagi, kodenya tetap sama jadi tidak jadi dobel.</span>
+      <div class="ord-act">
+        <button type="button" class="btn" id="ordClear">Sudah, kosongkan keranjang</button>
+        <a class="btn btn-ghost" href="/katalog">Lanjut belanja</a>
+      </div>
+    </div>
+
     <div class="layout" id="layout" hidden>
       <div class="col">
         <ul class="lines" id="lines"></ul>
@@ -46,6 +55,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         <a class="btn btn-wa" id="orderBtn" href="#" target="_blank" rel="noopener">Pesan semua via WhatsApp</a>
         <p class="sum-note">Keranjang hanya merangkum pilihanmu. Pesanan baru jadi setelah dikonfirmasi lewat chat WhatsApp, jadi jangan transfer sebelum admin mengonfirmasi.</p>
       </aside>
+    </div>
+
+    <div class="mbar" id="mbar" hidden>
+      <div class="mbar-t"><small id="mbarLabel">Total</small><strong id="mbarTotal">Rp0</strong></div>
+      <button type="button" class="btn btn-wa" id="mbarBtn">Pesan via WhatsApp</button>
     </div>
 
     <div class="empty-box" id="emptyBox" hidden>
@@ -120,6 +134,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       let orderable = [], total = 0;
       let toCheckout = location.hash === '#checkout';  // datang dari tombol "Checkout Sekarang"
       let orderCode = window.tkOrder.code();
+      let sentSig = null;   // isi keranjang saat pesanan terakhir dikirim
 
       let info = new Map();   // id varian -> data terbaru dari server
       let notices = [];
@@ -130,13 +145,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         const items = cart.items();
         if (!items.length) { info = new Map(); notices = []; return draw(); }
         loading = true;
-        $('status').textContent = 'Memuat keranjang…'; $('status').hidden = false;
+        // Data varian yang baru dilihat di halaman produk sudah ada di ingatan tab: tampilkan langsung,
+        // lalu segarkan dari server di belakang layar (harga & stok tetap yang terbaru)
+        const mem = new Map(cart.info().map((x) => [x.id, x]));
+        const shown = items.every((i) => mem.has(i.v));
+        if (shown) { info = mem; notices = []; draw(); }
+        else { $('status').textContent = 'Memuat keranjang…'; $('status').hidden = false; }
         try {
           const res = await fetch('/keranjang-data?ids=' + items.map((i) => i.v).join(','), { headers: { accept: 'application/json' } });
           if (!res.ok) throw new Error('http');
           const list = await res.json();
           if (!root.isConnected) return;
           info = new Map(list.map((x) => [x.id, x]));
+          cart.remember(list);
           notices = [];
           // Rapikan: buang yang sudah tidak dijual, turunkan jumlah yang melebihi stok
           const gone = items.filter((i) => !info.has(i.v));
@@ -152,6 +173,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
           draw();
         } catch {
           if (!root.isConnected) return;
+          if (shown) { notices = ['Harga dan stok belum bisa diperbarui. Periksa koneksimu sebelum memesan.']; draw(); return; }
           $('layout').hidden = true; $('emptyBox').hidden = true;
           $('status').hidden = false;
           $('status').innerHTML = 'Keranjang belum bisa dimuat. Periksa koneksi, lalu <button type="button" class="linkbtn" id="retryBtn">coba lagi</button>.';
@@ -162,7 +184,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       function draw() {
         const items = cart.items();
         $('clearBtn').hidden = items.length === 0;
-        if (!items.length) $('count').textContent = '';
+        if (!items.length) { $('count').textContent = ''; $('ordDone').hidden = true; $('mbar').hidden = true; }
         $('status').hidden = true;
         $('emptyBox').hidden = items.length > 0;
         $('layout').hidden = items.length === 0;
@@ -201,6 +223,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         $('count').textContent = pcs ? `· ${pcs} barang` : '';
         $('sumLabel').textContent = `Total (${pcs} barang)`;
         $('sumTotal').textContent = fmt(total);
+        $('mbarLabel').textContent = `Total (${pcs} barang)`;
+        $('mbarTotal').textContent = fmt(total);
         drawPay();
         setOrderLink();
         // Dari "Checkout Sekarang": langsung bawa pembeli ke isian alamat dan metode pembayaran
@@ -213,6 +237,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       // Tautan WhatsApp disusun ulang tiap isi keranjang atau alamat berubah
       function setOrderLink() {
         const btn = $('orderBtn');
+        // Isi keranjang berubah setelah pesanan terkirim: ini pesanan baru, pakai kode baru.
+        // Kalau tidak berubah (mis. kirim ulang karena WhatsApp tidak terbuka), kodenya tetap sama.
+        const sig = JSON.stringify(orderable.map((r) => [r.id, r.q]));
+        if (sentSig && sig !== sentSig) { orderCode = window.tkOrder.code(); sentSig = null; $('ordDone').hidden = true; }
+        $('mbar').hidden = !orderable.length;
+        $('mbarBtn').textContent = addr().length >= ADDR_MIN ? 'Pesan via WhatsApp' : 'Isi alamat & pesan';
         if (orderable.length) {
           const body = orderable.map((r, n) =>
             `${n + 1}. *${r.name}*\n   Warna: ${r.color} | Ukuran: ${r.size} | ${r.q} pcs\n   ${fmt(r.price)} x ${r.q} = ${fmt(r.price * r.q)}\n   ${location.origin}/produk/${r.slug}`).join('\n\n');
@@ -268,11 +298,30 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
           addrEl.focus({ preventScroll: true });
           return;
         }
-        // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi)
+        // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi).
+        // Kode yang sama dikirim lagi aman: database mengabaikan kode yang sudah tercatat.
         window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', addr(), payment);
-        // Pesanan berikutnya memakai kode baru (ditunda agar tautan yang sedang dibuka tidak berubah)
-        setTimeout(() => { orderCode = window.tkOrder.code(); setOrderLink(); }, 1500);
+        sentSig = JSON.stringify(orderable.map((r) => [r.id, r.q]));
+        $('ordCode').textContent = orderCode;
+        $('ordDone').hidden = false;
       });
+      on($('ordClear'), 'click', () => { sentSig = null; orderCode = window.tkOrder.code(); notices = []; cart.clear(); window.scrollTo({ top: 0 }); });
+
+      // Bar bawah di HP: total + tombol pesan selalu terlihat. Disembunyikan saat ringkasan aslinya tampak di layar.
+      on($('mbarBtn'), 'click', () => {
+        if (addr().length < ADDR_MIN) {
+          $('addrErr').hidden = false; addrEl.setAttribute('aria-invalid', 'true');
+          addrEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
+          addrEl.focus({ preventScroll: true });
+          return;
+        }
+        $('orderBtn').click();
+      });
+      if ('IntersectionObserver' in window) {
+        const io = new IntersectionObserver(([en]) => { $('mbar').classList.toggle('away', en.isIntersecting); });
+        io.observe($('summary'));
+        on(document, 'astro:before-swap', () => io.disconnect());
+      }
 
       // Berubah dari halaman ini: gambar ulang dari data yang sudah ada. Berubah dari tab lain: muat ulang.
       on(document, 'tk:cart', () => {
@@ -360,6 +409,23 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .pay-hint, .cart .pay-note { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
   .cart .pay-note { white-space: pre-line; color: var(--ink); }
   .cart .sum-note { margin: 0; color: var(--muted); font-size: .74rem; line-height: 1.45; }
+
+  .cart .ord-done { display: grid; gap: 8px; padding: 14px 16px; margin-bottom: 12px; border: 1px solid #b9dfc9; border-radius: 16px; background: #eaf7ef; font-size: .86rem; line-height: 1.45; }
+  .cart .ord-done strong { font-size: .98rem; color: #1f6b43; }
+  .cart .ord-done b { font-family: var(--font-head); letter-spacing: .03em; }
+  .cart .ord-act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px; }
+  .cart .ord-act .btn { min-height: 40px; padding: 0 16px; font-size: .86rem; }
+  .cart .btn-ghost { background: var(--surface); color: var(--indigo); box-shadow: inset 0 0 0 1.5px var(--indigo); }
+
+  /* Bar bawah HP: total + tombol pesan, di atas tab bar */
+  .cart .mbar { position: fixed; left: 0; right: 0; bottom: calc(var(--tabbar-h) + var(--sab)); z-index: 24; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px var(--gutter); background: rgba(255,255,255,.97); backdrop-filter: blur(12px); border-top: 1px solid var(--line); box-shadow: 0 -6px 18px rgba(29,36,51,.07); transition: transform .25s, opacity .2s; }
+  .cart .mbar.away { transform: translateY(120%); opacity: 0; pointer-events: none; }
+  .cart .mbar-t { display: grid; line-height: 1.2; min-width: 0; }
+  .cart .mbar-t small { color: var(--muted); font-size: .74rem; }
+  .cart .mbar-t strong { font-family: var(--font-head); font-size: 1.12rem; }
+  .cart .mbar .btn { flex: none; min-height: 46px; padding: 0 18px; font-size: .9rem; }
+  @media (max-width: 719px) { .cart { padding-bottom: 96px; } }
+  @media (min-width: 720px), (orientation: landscape) and (max-height: 500px) { .cart .mbar { display: none !important; } }
 
   .cart .empty-box { display: grid; gap: 10px; justify-items: center; text-align: center; padding: 48px 0 56px; color: var(--muted); }
   .cart .empty-box h2 { font-size: 1.15rem; color: var(--ink); margin: 6px 0 0; }
