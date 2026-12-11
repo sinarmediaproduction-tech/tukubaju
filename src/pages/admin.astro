@@ -559,11 +559,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <img src="${esc(im.url)}" alt="">
           <input class="i-color" list="colors" value="${esc(im.color)}" placeholder="Semua warna" aria-label="Warna foto">
           <div class="i-btns">
+            ${im.file ? '<button type="button" class="chip" data-crop="1" aria-label="Crop ulang foto">✂ Crop</button>' : ''}
             <button type="button" class="chip" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="Geser ke depan">←</button>
             <button type="button" class="chip" data-mv="1" ${i === ed.images.length - 1 ? 'disabled' : ''} aria-label="Geser ke belakang">→</button>
             <button type="button" class="chip adm-danger" data-rmi="${i}" aria-label="Hapus foto">✕</button>
           </div>
           ${i === 0 ? '<span class="i-cover">Sampul</span>' : ''}
+          ${im.file ? '<span class="i-new">Baru</span>' : ''}
         </div>`;
 
       function renderEditor() {
@@ -607,7 +609,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <div id="ibox" class="i-grid"></div>
               <datalist id="colors"></datalist>
               <label class="chip adm-file">+ Tambah foto<input id="files" type="file" accept="image/*" multiple hidden></label>
-              <p class="adm-sub">Foto otomatis dikecilkan dan dikonversi ke WebP sebelum diupload.</p>
+              <p class="adm-sub">Setelah memilih foto, atur crop-nya dulu (bawaan 3:4, sama dengan tampilan kartu katalog). Foto lalu otomatis dikecilkan dan dikonversi ke WebP sebelum diupload. Foto berlabel “Baru” belum tersimpan: tekan Simpan untuk mengupload.</p>
             </fieldset>
             </div>
 
@@ -647,15 +649,37 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           renderVariants();
         };
 
-        $('#files').onchange = (e) => {
-          collect();
-          for (const file of e.target.files) ed.images.push({ id: null, file, url: URL.createObjectURL(file), color: '' });
-          e.target.value = ''; renderImages();
+        // Pilih foto -> crop + preview satu per satu -> masuk ke daftar (belum diupload sampai Simpan)
+        $('#files').onchange = async (e) => {
+          const list = [...e.target.files]; e.target.value = '';
+          const mine = ed;
+          for (let n = 0; n < list.length; n++) {
+            const file = list[n];
+            if (file.type && !file.type.startsWith('image/')) { toast(`“${file.name}” bukan foto, dilewati.`, true); continue; }
+            const r = await openCropper(file, { n: n + 1, total: list.length });
+            if (ed !== mine) return; // pindah halaman saat dialog terbuka
+            if (r.stopAll) break;
+            if (r.error) { toast(`Foto “${file.name}” tidak bisa dibaca. Coba simpan sebagai JPG/PNG dulu.`, true); continue; }
+            if (r.cancel) continue;
+            collect();
+            ed.images.push({ id: null, file, url: r.preview, color: '', crop: r.crop });
+            state.dirty = true; renderImages();
+          }
         };
-        $('#ibox').onclick = (e) => {
-          const mv = e.target.closest('[data-mv]'), rm = e.target.closest('[data-rmi]');
-          if (!mv && !rm) return;
+        $('#ibox').onclick = async (e) => {
+          const mv = e.target.closest('[data-mv]'), rm = e.target.closest('[data-rmi]'), cr = e.target.closest('[data-crop]');
+          if (!mv && !rm && !cr) return;
           collect();
+          if (cr) {
+            const im = ed.images[+cr.closest('.i-item').dataset.i], mine = ed;
+            if (!im?.file) return;
+            const r = await openCropper(im.file, { initial: im.crop });
+            if (ed !== mine || r.cancel || r.error || r.stopAll) return;
+            if (im.url?.startsWith('blob:')) URL.revokeObjectURL(im.url);
+            im.url = r.preview; im.crop = r.crop; state.dirty = true;
+            renderImages();
+            return;
+          }
           if (mv) {
             const i = +mv.closest('.i-item').dataset.i, j = i + +mv.dataset.mv;
             [ed.images[i], ed.images[j]] = [ed.images[j], ed.images[i]];
@@ -678,7 +702,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const ubah = () => { state.dirty = true; };
         form.addEventListener('input', ubah);
         form.addEventListener('change', ubah);
-        form.addEventListener('click', (e) => { if (e.target.closest('#v-add,#g-make,[data-rm],[data-mv],[data-rmi]')) ubah(); });
+        form.addEventListener('click', (e) => { if (e.target.closest('#v-add,#g-make,[data-rm],[data-mv],[data-rmi],[data-crop]')) ubah(); });
         form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
       }
 
@@ -715,12 +739,18 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
       // Kecilkan + ubah ke WebP. Foto penuh maks. 1200px (hemat kuota unduh Supabase),
       // foto kecil 480px untuk kartu katalog.
-      async function compress(file, maxSide = 1200, qualities = [0.8, 0.68, 0.5], maxBytes = 1.9 * 1024 * 1024) {
+      // `crop` (opsional) = {x, y, w, h} dalam piksel foto asli; kosong = foto utuh.
+      async function compress(file, maxSide = 1200, qualities = [0.8, 0.68, 0.5], maxBytes = 1.9 * 1024 * 1024, crop = null) {
         const bmp = await createImageBitmap(file);
-        const scale = Math.min(1, maxSide / Math.max(bmp.width, bmp.height));
+        const ok = crop && [crop.x, crop.y, crop.w, crop.h].every(Number.isFinite) && crop.w > 0 && crop.h > 0;
+        const sx = ok ? Math.min(Math.max(0, Math.round(crop.x)), bmp.width - 1) : 0;
+        const sy = ok ? Math.min(Math.max(0, Math.round(crop.y)), bmp.height - 1) : 0;
+        const sw = ok ? Math.max(1, Math.min(bmp.width - sx, Math.round(crop.w))) : bmp.width;
+        const sh = ok ? Math.max(1, Math.min(bmp.height - sy, Math.round(crop.h))) : bmp.height;
+        const scale = Math.min(1, maxSide / Math.max(sw, sh));
         const c = document.createElement('canvas');
-        c.width = Math.round(bmp.width * scale); c.height = Math.round(bmp.height * scale);
-        c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+        c.width = Math.max(1, Math.round(sw * scale)); c.height = Math.max(1, Math.round(sh * scale));
+        c.getContext('2d').drawImage(bmp, sx, sy, sw, sh, 0, 0, c.width, c.height);
         bmp.close(); // lepaskan memori bitmap (penting di HP)
         // Browser yang tidak bisa membuat WebP (mis. Safari/iOS) diam-diam menghasilkan PNG,
         // jadi periksa hasilnya dan pakai JPEG kalau perlu.
@@ -737,6 +767,170 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           }
         }
         throw new Error(`Foto "${file.name}" gagal diproses atau terlalu besar.`);
+      }
+
+      // ---------------------------------------------------------------- crop + preview foto
+      // Dialog crop tanpa library: geser foto, cubit/slider/roda mouse untuk zoom, pilih rasio.
+      // Hasilnya hanya "kotak crop" (piksel foto asli) + preview kecil; foto asli baru dipotong,
+      // dikecilkan, dan diupload saat tombol Simpan ditekan (lihat compress()).
+      const CROP_RATIOS = [['3:4', 3 / 4, 'Katalog'], ['1:1', 1, 'Kotak'], ['4:5', 4 / 5, 'Potret']];
+      function openCropper(file, { n = 1, total = 1, initial = null } = {}) {
+        return new Promise(async (resolve) => {
+          let bmp;
+          try { bmp = await createImageBitmap(file); } catch { return resolve({ error: true }); }
+          if (!bmp.width || !bmp.height) { bmp.close?.(); return resolve({ error: true }); }
+
+          // Salinan tampilan maks. 1600px supaya geser/zoom tetap lancar untuk foto besar dari HP
+          const k = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+          const disp = document.createElement('canvas');
+          disp.width = Math.max(1, Math.round(bmp.width * k)); disp.height = Math.max(1, Math.round(bmp.height * k));
+          disp.getContext('2d').drawImage(bmp, 0, 0, disp.width, disp.height);
+
+          const wrap = document.createElement('div');
+          wrap.className = 'crp';
+          wrap.setAttribute('role', 'dialog'); wrap.setAttribute('aria-modal', 'true'); wrap.setAttribute('aria-label', 'Crop foto');
+          wrap.innerHTML = `
+            <div class="crp-box">
+              <div class="crp-top"><strong>Crop foto</strong><span class="adm-sub">${total > 1 ? `Foto ${n} dari ${total}` : ''}</span></div>
+              <div class="crp-stage"><canvas tabindex="0" aria-label="Area crop. Geser dengan tombol panah, zoom dengan + dan -"></canvas></div>
+              <div class="crp-ratios" role="group" aria-label="Rasio crop">
+                ${CROP_RATIOS.map(([t, , d], i) => `<button type="button" class="chip" data-r="${i}">${t} <small>${d}</small></button>`).join('')}
+              </div>
+              <label class="crp-zoom"><span>Zoom</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"></label>
+              <p class="adm-sub">Geser foto untuk mengatur posisi. Cubit atau pakai slider untuk zoom.</p>
+              <div class="crp-acts">
+                <button type="button" class="chip" data-a="cancel">${total > 1 ? 'Lewati foto ini' : 'Batal'}</button>
+                ${total > 1 ? '<button type="button" class="chip" data-a="stop">Batalkan sisanya</button>' : ''}
+                <button type="button" class="chip" data-a="full">Tanpa crop</button>
+                <button type="button" class="btn" data-a="ok">Pakai crop</button>
+              </div>
+            </div>`;
+          document.body.appendChild(wrap);
+          const prevOverflow = document.body.style.overflow; document.body.style.overflow = 'hidden';
+          const prevFocus = document.activeElement;
+
+          const stageEl = wrap.querySelector('.crp-stage'), cv = wrap.querySelector('canvas'), ctx = cv.getContext('2d');
+          const zoomEl = wrap.querySelector('input[type=range]');
+          let ri = 0, z = 1, cx = disp.width / 2, cy = disp.height / 2;
+          let W = 0, H = 0, fw = 0, fh = 0, s0 = 1;
+
+          const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+          function layout() {
+            const r = stageEl.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+            W = r.width; H = r.height;
+            cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            const ratio = CROP_RATIOS[ri][1], pad = 14;
+            fw = Math.min(W - pad * 2, (H - pad * 2) * ratio); fh = fw / ratio;
+            s0 = Math.max(fw / disp.width, fh / disp.height); // skala minimum: foto menutupi seluruh bingkai
+            fit(); draw();
+          }
+          function fit() {
+            z = clamp(z, 1, 4);
+            const sc = s0 * z, hx = fw / (2 * sc), hy = fh / (2 * sc);
+            cx = clamp(cx, hx, disp.width - hx); cy = clamp(cy, hy, disp.height - hy);
+            zoomEl.value = z;
+          }
+          function draw() {
+            const sc = s0 * z, fx = (W - fw) / 2, fy = (H - fh) / 2;
+            ctx.fillStyle = '#111'; ctx.fillRect(0, 0, W, H);
+            ctx.drawImage(disp, W / 2 - cx * sc, H / 2 - cy * sc, disp.width * sc, disp.height * sc);
+            ctx.fillStyle = 'rgba(0,0,0,.58)';
+            ctx.beginPath(); ctx.rect(0, 0, W, H); ctx.rect(fx, fy, fw, fh); ctx.fill('evenodd');
+            ctx.strokeStyle = 'rgba(255,255,255,.35)'; ctx.lineWidth = 1; ctx.beginPath();
+            for (let i = 1; i < 3; i++) {
+              ctx.moveTo(fx + fw * i / 3, fy); ctx.lineTo(fx + fw * i / 3, fy + fh);
+              ctx.moveTo(fx, fy + fh * i / 3); ctx.lineTo(fx + fw, fy + fh * i / 3);
+            }
+            ctx.stroke();
+            ctx.strokeStyle = '#fff'; ctx.lineWidth = 2; ctx.strokeRect(fx, fy, fw, fh);
+          }
+          const apply = () => { fit(); draw(); };
+          const markRatio = () => wrap.querySelectorAll('[data-r]').forEach((b) => {
+            const on = +b.dataset.r === ri; b.setAttribute('aria-pressed', on); b.classList.toggle('on', on);
+          });
+
+          // Crop sebelumnya (saat crop ulang): pulihkan rasio, zoom, dan posisinya
+          if (initial && initial.w > 0 && initial.h > 0) {
+            const q = initial.w / initial.h;
+            ri = CROP_RATIOS.reduce((b, [, r], i) => Math.abs(r - q) < Math.abs(CROP_RATIOS[b][1] - q) ? i : b, 0);
+          }
+          markRatio(); layout();
+          if (initial && initial.w > 0 && initial.h > 0) {
+            z = (fw / (initial.w * k)) / s0;
+            cx = (initial.x + initial.w / 2) * k; cy = (initial.y + initial.h / 2) * k;
+            apply();
+          }
+
+          // Geser (1 jari) dan cubit (2 jari)
+          const pts = new Map(); let pinch = null;
+          const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+          cv.addEventListener('pointerdown', (e) => {
+            cv.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+            pinch = pts.size === 2 ? { d: dist(), z } : null;
+          });
+          cv.addEventListener('pointermove', (e) => {
+            const p = pts.get(e.pointerId); if (!p) return;
+            const dx = e.clientX - p.x, dy = e.clientY - p.y; p.x = e.clientX; p.y = e.clientY;
+            if (pts.size === 1) { const sc = s0 * z; cx -= dx / sc; cy -= dy / sc; }
+            else if (pts.size === 2 && pinch) z = pinch.z * dist() / pinch.d;
+            apply();
+          });
+          const lepas = (e) => { pts.delete(e.pointerId); pinch = null; };
+          cv.addEventListener('pointerup', lepas); cv.addEventListener('pointercancel', lepas);
+          cv.addEventListener('wheel', (e) => { e.preventDefault(); z *= Math.exp(-e.deltaY * 0.0015); apply(); }, { passive: false });
+          zoomEl.addEventListener('input', () => { z = +zoomEl.value; apply(); });
+          cv.addEventListener('keydown', (e) => {
+            const sc = s0 * z, st = 12 / sc;
+            const m = { ArrowLeft: () => (cx -= st), ArrowRight: () => (cx += st), ArrowUp: () => (cy -= st), ArrowDown: () => (cy += st), '+': () => (z *= 1.1), '=': () => (z *= 1.1), '-': () => (z /= 1.1) }[e.key];
+            if (m) { e.preventDefault(); m(); apply(); }
+          });
+          wrap.querySelector('.crp-ratios').addEventListener('click', (e) => {
+            const b = e.target.closest('[data-r]'); if (!b) return;
+            ri = +b.dataset.r; z = 1; markRatio(); layout(); // titik tengah dipertahankan
+          });
+          const ro = new ResizeObserver(() => layout()); ro.observe(stageEl);
+
+          // Preview kecil untuk daftar foto (maks. 600px)
+          function preview(crop) {
+            const x = crop?.x ?? 0, y = crop?.y ?? 0, w = crop?.w ?? bmp.width, h = crop?.h ?? bmp.height;
+            const sc = Math.min(1, 600 / Math.max(w, h)), c = document.createElement('canvas');
+            c.width = Math.max(1, Math.round(w * sc)); c.height = Math.max(1, Math.round(h * sc));
+            c.getContext('2d').drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
+            return new Promise((res) => c.toBlob((b) => res(b ? URL.createObjectURL(b) : null), 'image/jpeg', 0.85));
+          }
+
+          let selesai = false;
+          async function finish(a) {
+            if (selesai) return; selesai = true;
+            let out;
+            if (a === 'ok' || a === 'full') {
+              let crop = null;
+              if (a === 'ok') {
+                const sc = s0 * z, hx = fw / (2 * sc), hy = fh / (2 * sc);
+                const x = Math.max(0, Math.round((cx - hx) / k)), y = Math.max(0, Math.round((cy - hy) / k));
+                crop = { x, y, w: Math.max(1, Math.min(bmp.width - x, Math.round(fw / sc / k))), h: Math.max(1, Math.min(bmp.height - y, Math.round(fh / sc / k))) };
+              }
+              const url = await preview(crop);
+              out = url ? { crop, preview: url } : { error: true };
+            } else out = a === 'stop' ? { cancel: true, stopAll: true } : { cancel: true };
+            ro.disconnect(); document.removeEventListener('keydown', onKey, true);
+            bmp.close?.(); wrap.remove(); document.body.style.overflow = prevOverflow; prevFocus?.focus?.();
+            resolve(out);
+          }
+          function onKey(e) {
+            if (e.key === 'Escape') { e.preventDefault(); finish('cancel'); return; }
+            if (e.key === 'Tab') { // fokus tetap di dalam dialog
+              const f = [...wrap.querySelectorAll('button, input, canvas')].filter((x) => !x.disabled);
+              const first = f[0], last = f[f.length - 1];
+              if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+              else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+            }
+          }
+          document.addEventListener('keydown', onKey, true);
+          wrap.addEventListener('click', (e) => { const b = e.target.closest('[data-a]'); if (b) finish(b.dataset.a); });
+          wrap.querySelector('[data-a="ok"]').focus();
+        });
       }
       const thumbOf = (p) => 'thumbs/' + p;
 
@@ -819,14 +1013,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const baru = semua.filter(({ im }) => !im.id);
           let selesai = 0;
           await pool(baru, 3, async ({ im, i }) => {
-            const blob = await compress(im.file);
+            const blob = await compress(im.file, undefined, undefined, undefined, im.crop);
             const ext = blob.type === 'image/webp' ? 'webp' : 'jpg';
             const path = `${f.slug}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}.${ext}`;
             const up = await sb.storage.from('product-images').upload(path, blob, { contentType: blob.type, cacheControl: '31536000' });
             if (up.error) throw up.error;
             // Foto kecil untuk katalog; kalau gagal, katalog otomatis memakai foto penuh
             try {
-              const tb = await compress(im.file, 480, [0.75, 0.6, 0.45], 150 * 1024);
+              const tb = await compress(im.file, 480, [0.75, 0.6, 0.45], 150 * 1024, im.crop);
               await sb.storage.from('product-images').upload(thumbOf(path), tb, { contentType: tb.type, cacheControl: '31536000' });
             } catch (e) { /* abaikan */ }
             const { data, error } = await sb.from('product_images')
@@ -1335,6 +1529,30 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .i-btns { display: flex; gap: 4px; }
   .i-btns .chip { padding: 4px 10px; }
   .i-cover { position: absolute; top: 8px; left: 8px; background: var(--tag); font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .i-new { position: absolute; top: 8px; right: 8px; background: var(--indigo); color: #fff; font-size: .72rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .i-btns .chip[data-crop] { flex: 1 1 100%; justify-content: center; }
+  .i-btns { flex-wrap: wrap; }
+  /* Dialog crop foto */
+  .crp { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 12px; background: rgba(20,24,34,.72); }
+  .crp-box { width: min(520px, 100%); max-height: 100%; overflow: auto; display: grid; gap: 12px; padding: 16px; background: var(--surface, #fff); border-radius: 18px; box-shadow: 0 16px 48px rgba(0,0,0,.35); }
+  .crp-top { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+  .crp-stage { height: min(52vh, 440px); min-height: 220px; border-radius: 12px; overflow: hidden; background: #111; }
+  .crp-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline-offset: -3px; }
+  .crp-stage canvas:active { cursor: grabbing; }
+  .crp-ratios { display: flex; gap: 8px; flex-wrap: wrap; }
+  .crp-ratios .chip small { opacity: .7; margin-left: 4px; }
+  .crp-ratios .chip.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .crp-zoom { display: flex; align-items: center; gap: 12px; font-weight: 600; font-size: .88rem; }
+  .crp-zoom input { flex: 1; min-height: 32px; accent-color: var(--indigo); }
+  .crp-acts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+  .crp-acts .btn { min-height: 44px; }
+  @media (max-width: 719px) {
+    .crp { padding: 0; align-items: end; }
+    .crp-box { border-radius: 18px 18px 0 0; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); max-height: 100dvh; }
+    .crp-stage { height: min(50dvh, 420px); }
+    .crp-acts .btn { flex: 1 1 100%; order: -1; }
+    .crp-acts .chip { flex: 1; }
+  }
   .adm-search { width: 100%; min-height: 44px; margin-bottom: 12px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; font: inherit; background: #fff; }
   .adm-form label.adm-show { display: flex; align-items: center; gap: 8px; font-weight: 500; }
   .adm-form .adm-show input { width: auto; min-height: 0; }
