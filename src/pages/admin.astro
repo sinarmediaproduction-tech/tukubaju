@@ -2691,7 +2691,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   /* menu */
   body.adm .nav-i[aria-pressed="true"] { box-shadow: var(--e-acc); }
   body.adm .adm-mtop { box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent), 0 6px 16px -10px color-mix(in srgb, var(--ink) 25%, transparent); }
-  body.adm .adm-nav { box-shadow: 0 -6px 20px -12px color-mix(in srgb, var(--ink) 30%, transparent); }
   body.adm .adm-toast { box-shadow: 0 12px 32px -8px rgba(0,0,0,.4); }
 
   /* tombol simpan lengket: melayang di atas isi */
@@ -2722,4 +2721,24 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   /* 4) Angka statistik besar meluap/terpotong di kolom sempit (HP 2 kolom & kartu di dalam Laporan untung) */
   body.adm .ord-report .st-card strong { font-size: 1.2rem; }
   @media (max-width: 719px) { body.adm .st-card strong { font-size: 1.2rem; } body.adm .ord-report .st-card strong { font-size: 1.05rem; } }
+
+  /* ===== Kedalaman sidebar =====
+     HP/tablet: bar menu bawah melayang di atas isi. Desktop: sidebar = lapis dasar (sedikit cekung di
+     tepi kanan, tertutup panel), item disorot = timbul putih, item aktif = timbul warna aksen. */
+  @media (max-width: 899px) {
+    body.adm .adm-nav { box-shadow: 0 -6px 20px -12px color-mix(in srgb, var(--ink) 30%, transparent); }
+  }
+  @media (min-width: 900px) {
+    body.adm .adm-nav { box-shadow: none; background: none; }
+    body.adm .adm-side { box-shadow: inset -14px 0 18px -16px color-mix(in srgb, var(--ink) 14%, transparent); }
+    body.adm .nav-i, body.adm .nav-l { transition: background-color .18s, box-shadow .18s, color .18s; }
+    @media (hover: hover) {
+      body.adm .nav-i:not([aria-pressed="true"]):hover, body.adm .nav-l:hover {
+        background: var(--surface);
+        box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent), 0 2px 6px -2px color-mix(in srgb, var(--ink) 10%, transparent);
+      }
+    }
+    body.adm .nav-i:active:not([aria-pressed="true"]), body.adm .nav-l:active { box-shadow: var(--e-well); background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
+    body.adm .adm-dot { box-shadow: 0 1px 3px color-mix(in srgb, #e9b949 60%, transparent); }
+  }
 </style>
