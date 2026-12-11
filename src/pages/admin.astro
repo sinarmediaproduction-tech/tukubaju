@@ -1343,10 +1343,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         document.body.appendChild(a); a.click(); a.remove();
         setTimeout(() => URL.revokeObjectURL(a.href), 5000);
       }
-      async function renderOrders() {
+      // keepReport: dipakai saat ganti filter status. Laporan untung tidak bergantung pada filter,
+      // jadi isinya dipertahankan (tidak dimuat ulang dan tidak sempat berubah jadi "Memuat…").
+      async function renderOrders({ keepReport = false } = {}) {
         const view = $('#view');
         // Ganti filter/muat ulang: isi lama tetap tampil sampai data baru siap (tanpa berkedip)
         if (!view.querySelector('.ord-report')) view.innerHTML = skel(4);
+        else view.querySelector('.ord-list')?.classList.add('ord-wait');
         let withPay = true;
         const build = (cols) => {
           let q = sb.from('orders')
@@ -1362,6 +1365,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (state.tab !== 'pesanan') return; // sudah pindah tab selagi memuat
         if (error) { view.innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
         const rows = data ?? [];
+        const oldRep = keepReport ? $('#repBody')?.innerHTML : null, oldNote = keepReport ? $('#repNote')?.innerHTML : null;
         const total = (o) => (o.order_items || []).reduce((a, i) => a + i.price * i.qty, 0);
         const tgl = (t) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         // Untung pesanan = (harga jual - modal) x jumlah, hanya untuk barang yang modalnya tercatat
@@ -1400,8 +1404,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             </div>`).join('') : '<p class="empty">Belum ada pesanan di sini.</p>'}</div>`;
         $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };
         $('#repMonth').onchange = (e) => { ordMonth.v = e.target.value; loadReport(); };
-        loadReport();
-        $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { ordFilter.v = b.dataset.f; $$('#ordFilter .chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); renderOrders(); } };
+        if (oldRep != null) { $('#repBody').innerHTML = oldRep; $('#repNote').innerHTML = oldNote ?? ''; } else loadReport();
+        $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b && b.getAttribute('aria-pressed') !== 'true') { ordFilter.v = b.dataset.f; $$('#ordFilter .chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); renderOrders({ keepReport: true }); } };
         $('.adm-list').onclick = async (e) => {
           const b = e.target.closest('[data-act]');
           if (!b) return;
@@ -2461,6 +2465,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   /* pesan kosong di dalam kisi daftar: selebar penuh, bukan satu kolom */
   body.adm :is(.ord-list, .pr-list, .cat-list, .adm-list) > .empty { grid-column: 1 / -1; }
   body.adm .st-list > .empty { column-span: all; }
+  /* daftar pesanan sedang dimuat ulang (ganti filter): sedikit meredup, tidak dikosongkan */
+  body.adm .ord-list { transition: opacity .15s; }
+  body.adm .ord-list.ord-wait { opacity: .55; pointer-events: none; }
   body.adm .chip.pr-edit { background: var(--indigo); border-color: var(--indigo); color: var(--indigo-ink); }
   body.adm .adm-top .chip, body.adm .dash-h .chip { min-height: 34px; padding: 0 16px; border-color: var(--ink); font-size: .8rem; }
   body.adm .chip[aria-pressed="true"], body.adm .chip[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
