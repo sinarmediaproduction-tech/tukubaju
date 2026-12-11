@@ -1,5 +1,6 @@
 import { createClient } from '@supabase/supabase-js';
 import { env } from 'cloudflare:workers';
+import { safeAccent } from './theme';
 
 // Dibaca saat build (import.meta.env) atau saat berjalan di Cloudflare (env),
 // jadi variabel cukup diisi di salah satu tempat.
@@ -58,6 +59,7 @@ export type Settings = {
   wa_message_template: string;
   instagram_url: string | null;
   store_address: string | null;
+  accent_color: string | null;
   cod_enabled: boolean;
   transfer_enabled: boolean;
   bank_accounts: BankAccount[];
@@ -157,6 +159,8 @@ async function loadSettings(ver: string | null): Promise<Settings> {
       whatsapp_number: normalizeWa(data.whatsapp_number),
       // Kolom alamat bisa belum ada kalau migrasi 2026-12-14_store_address.sql belum dijalankan
       store_address: String(data.store_address ?? '').trim() || null,
+      // null = warna bawaan (juga kalau migrasi 2026-12-16_accent_color.sql belum dijalankan)
+      accent_color: safeAccent(data.accent_color),
       cod_enabled: data.cod_enabled ?? true,
       transfer_enabled: data.transfer_enabled ?? false,
       bank_accounts: cleanBanks(data.bank_accounts),
@@ -175,6 +179,7 @@ async function loadSettings(ver: string | null): Promise<Settings> {
     wa_message_template: 'Halo kak, saya mau pesan:\n\n*{produk}*\nWarna: {warna}\nUkuran: {ukuran}\nHarga: {harga}\n\nLink produk:\n{link}\n\nMohon dicek ketersediaannya ya. Terima kasih!',
     instagram_url: null,
     store_address: null,
+    accent_color: null,
     cod_enabled: true,
     transfer_enabled: false,
     bank_accounts: [],

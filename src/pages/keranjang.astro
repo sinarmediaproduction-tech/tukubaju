@@ -386,21 +386,21 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .addr { display: grid; gap: 6px; }
   .cart .addr label { font-weight: 600; font-size: .88rem; }
   .cart .addr textarea { width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
-  .cart .addr textarea:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.15); }
+  .cart .addr textarea:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); }
   .cart .addr textarea[aria-invalid="true"] { border-color: #a3361f; }
   .cart .addr-err { margin: 0; color: #a3361f; font-size: .8rem; font-weight: 500; }
   .cart .pay { border: 0; margin: 0; padding: 0; min-width: 0; display: grid; gap: 8px; }
   .cart .pay legend { font-weight: 600; font-size: .88rem; padding: 0; margin-bottom: 6px; }
   .cart .pay-opts { display: grid; gap: 8px; }
   .cart .pay-opt { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; cursor: pointer; }
-  .cart .pay-opt.on { border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.12); }
+  .cart .pay-opt.on { border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 12%, transparent); }
   .cart .pay-opt input { margin: 3px 0 0; width: 18px; height: 18px; accent-color: var(--indigo); flex: none; }
   .cart .pay-t { display: grid; gap: 2px; min-width: 0; }
   .cart .pay-t strong { font-size: .92rem; }
   .cart .pay-t small { color: var(--muted); font-size: .78rem; line-height: 1.35; }
   .cart .pay-info { display: grid; gap: 8px; }
   .cart .banks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-  .cart .banks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: rgba(46,63,115,.06); }
+  .cart .banks li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 12px; background: color-mix(in srgb, var(--indigo) 6%, transparent); }
   .cart .b-main { display: grid; gap: 1px; min-width: 0; }
   .cart .b-name { font-weight: 700; font-size: .84rem; }
   .cart .b-no { font-family: var(--font-head); font-size: 1.05rem; letter-spacing: .03em; word-break: break-all; }

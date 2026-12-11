@@ -1,6 +1,9 @@
 ---
 import '../styles/global.css';
-import { publicConfig } from '../lib/supabase';
+import { publicConfig, getSettings } from '../lib/supabase';
+import { accentCss } from '../lib/theme';
+
+const accent = (await getSettings()).accent_color;
 
 // Panel admin: tidak boleh di-cache atau diindeks
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -16,6 +19,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <style is:inline id="accentCss" set:html={accentCss(accent)}></style>
   </head>
   <body class="adm">
     <div id="app" data-url={publicConfig.url} data-key={publicConfig.key}></div>
@@ -24,6 +28,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     <script>
       // @ts-nocheck
       import { createClient } from '@supabase/supabase-js';
+      import { DEFAULT_ACCENT, safeAccent, accentCss } from '../lib/theme';
 
       const root = document.getElementById('app');
       const url = root.dataset.url, key = root.dataset.key;
@@ -1343,6 +1348,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             </fieldset>
 
             <fieldset class="adm-pay">
+              <legend>Tampilan</legend>
+              ${'accent_color' in s ? '' : '<p class="adm-err">Kolom warna belum ada di database. Jalankan supabase/migrations/2026-12-16_accent_color.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+              <p class="adm-sub">Warna aksen untuk tombol, tautan, dan sorotan di seluruh situs. Warna yang terlalu terang otomatis digelapkan supaya tulisan tetap terbaca.</p>
+              <div class="acc-row" id="accPresets">${[['#2e3f73', 'Nila'], ['#1f6f5c', 'Hijau'], ['#8a2f3b', 'Marun'], ['#7a4a2b', 'Cokelat'], ['#a8326b', 'Merah muda'], ['#5b3a8e', 'Ungu'], ['#222222', 'Hitam']].map(([c, n]) => `<button type="button" class="acc-sw" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
+              <label>Warna sendiri<input type="color" name="accent_color" id="accInput" value="${safeAccent(s.accent_color) || DEFAULT_ACCENT}"></label>
+              <p class="adm-sub" id="accNote" role="status"></p>
+            </fieldset>
+
+            <fieldset class="adm-pay">
               <legend>Teks beranda (berganti otomatis)</legend>
               ${'hero_slides' in s ? '' : '<p class="adm-err">Kolom teks beranda belum ada di database. Jalankan supabase/migrations/2026-12-13_hero_slides.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
               <p class="adm-sub">Tiap baris = satu tampilan di beranda. Isi satu saja kalau tidak mau berganti. Maksimal 6.</p>
@@ -1371,6 +1385,17 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <p class="adm-sub" id="optOut" role="status" aria-live="polite"></p>
           </fieldset>`;
         $('#optBtn').onclick = optimizePhotos;
+        // Warna aksen: pratinjau langsung di panel admin, baru tersimpan setelah tombol Simpan
+        const accInput = $('#accInput');
+        const preview = () => {
+          const c = safeAccent(accInput.value);
+          $('#accentCss').textContent = accentCss(c);
+          $('#accNote').textContent = c === accInput.value ? '' : `Warna ini terlalu terang, di situs dipakai ${c}.`;
+          $$('.acc-sw').forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === accInput.value));
+        };
+        accInput.oninput = preview;
+        $('#accPresets').onclick = (e) => { const b = e.target.closest('.acc-sw'); if (b) { accInput.value = b.dataset.c; preview(); } };
+        preview();
         // Daftar rekening: tiap baris = bank, nomor, atas nama
         const bankRow = (b = {}) => `<div class="bank-row">
             <input class="bk-bank" value="${esc(b.bank || '')}" maxlength="40" placeholder="Bank (mis. BCA)" aria-label="Nama bank">
@@ -1417,6 +1442,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             store_name: f.get('store_name').trim(), whatsapp_number: f.get('whatsapp_number').replace(/\D/g, ''),
             instagram_url: ig || null,
             ...('store_address' in s ? { store_address: (f.get('store_address') || '').trim().slice(0, 200) || null } : {}),
+            // Warna bawaan disimpan sebagai null
+            ...('accent_color' in s ? { accent_color: safeAccent(f.get('accent_color')) === DEFAULT_ACCENT ? null : safeAccent(f.get('accent_color')) } : {}),
             cod_enabled: !!f.get('cod_enabled'), transfer_enabled: !!f.get('transfer_enabled'),
             bank_accounts: banks, payment_note: (f.get('payment_note') || '').trim() || null,
             ...('hero_slides' in s ? { hero_slides: hero.length ? hero : hero0.slice(0, 1), hero_interval: +f.get('hero_interval') || 5 } : {}),
@@ -1490,6 +1517,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 </html>
 
 <style is:global>
+  .acc-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .acc-sw { width: 40px; height: 40px; border-radius: 50%; border: 3px solid #fff; box-shadow: 0 0 0 1px var(--line); cursor: pointer; }
+  .acc-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--ink); }
+  .adm-form input[type="color"] { width: 72px; height: 44px; padding: 4px; cursor: pointer; }
   body.adm { background: var(--paper); }
   /* ===== Daftar produk (kartu) ===== */
   .adm-row.pr { display: grid; grid-template-columns: 64px minmax(0, 1fr); gap: 12px 14px; align-items: start; padding: 14px; border-radius: 16px; transition: border-color .2s, box-shadow .2s; }
@@ -1603,7 +1634,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     min-height: 42px; border: 1px solid var(--line); border-radius: 10px; padding: 0 12px; font: 400 .95rem var(--font-body); background: #fff; color: var(--ink); width: 100%;
   }
   .adm-form textarea { padding: 10px 12px; resize: vertical; }
-  .adm-form input:focus, .adm-form select:focus, .adm-form textarea:focus, .adm-row input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px rgba(46,63,115,.15); }
+  .adm-form input:focus, .adm-form select:focus, .adm-form textarea:focus, .adm-row input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); }
   .adm-grid { display: grid; gap: 14px; grid-template-columns: 1fr; }
   @media (min-width: 720px) { .adm-grid { grid-template-columns: 1fr 1fr; } }
   .adm-checks { display: flex; gap: 22px; flex-wrap: wrap; }
@@ -1745,7 +1776,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .dash-sw { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); flex: none; }
   .dash-pill { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fde9c8; color: #8a4b00; }
   .dash-pill.bad { background: #f3dad7; color: #8a2a20; }
-  .dash-rank { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(46,63,115,.1); color: var(--indigo); font: 700 .78rem var(--font-body); }
+  .dash-rank { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo); font: 700 .78rem var(--font-body); }
   .dash-bar { display: block; height: 6px; border-radius: 999px; background: #eceae3; overflow: hidden; }
   .dash-bar i { display: block; height: 100%; border-radius: inherit; background: var(--indigo); }
   .dash-num { flex: none; display: grid; justify-items: end; gap: 2px; text-align: right; }
@@ -1774,7 +1805,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .st-qty button:active { background: rgba(0,0,0,.07); }
   .st-qty input { width: 54px; height: 40px; border: 0; padding: 0; text-align: center; font: 600 .95rem var(--font-body); background: transparent; color: var(--ink); -moz-appearance: textfield; }
   .st-qty input::-webkit-inner-spin-button, .st-qty input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
-  .st-qty input:focus { outline: none; box-shadow: 0 0 0 3px rgba(46,63,115,.15); border-radius: 8px; }
+  .st-qty input:focus { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); border-radius: 8px; }
   @media (max-width: 719px) {
     .st-head { padding: 10px; gap: 10px; }
     .st-var { padding: 8px 10px; gap: 8px; }
@@ -1912,7 +1943,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     .nav-i, .nav-l { display: flex; align-items: center; justify-content: flex-start; gap: 12px; width: 100%; min-height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none;
       color: #4a5163; font: 500 .94rem var(--font-body); text-decoration: none; text-align: left; cursor: pointer; }
     .nav-i[aria-pressed="true"]::before { display: none; }
-    .nav-i[aria-pressed="true"] { background: rgba(46,63,115,.1); color: var(--indigo); font-weight: 700; }
+    .nav-i[aria-pressed="true"] { background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo); font-weight: 700; }
     @media (hover: hover) { .nav-i:not([aria-pressed="true"]):hover, .nav-l:hover { background: rgba(0,0,0,.05); color: var(--ink); } }
     .nav-i .ord-badge { position: static; margin-left: auto; box-shadow: none; }
     .adm-side-foot { display: grid; gap: 4px; margin-top: auto; padding-top: 12px; border-top: 1px solid var(--line); }

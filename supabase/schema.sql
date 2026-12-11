@@ -69,6 +69,9 @@ create table if not exists public.store_settings (
   store_address       text,                         -- tampil di footer; diatur di Admin > Pengaturan
   updated_at          timestamptz not null default now()
 );
+-- Warna aksen situs (#rrggbb); null = warna bawaan. Diatur di Admin > Pengaturan.
+alter table public.store_settings add column if not exists accent_color text
+  check (accent_color ~ '^#[0-9a-fA-F]{6}$');
 insert into public.store_settings default values on conflict do nothing;
 
 -- Daftar admin. Diisi manual lewat SQL Editor (lihat bagian akhir).
