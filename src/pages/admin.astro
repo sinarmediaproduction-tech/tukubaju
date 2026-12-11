@@ -120,7 +120,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         b.then = (ok, fail) => t((r) => { schedulePurge(); return ok ? ok(r) : r; }, fail);
         return b;
       };
-      const state = { user: null, cats: [], products: [], tab: 'produk' };
+      const state = { user: null, cats: [], products: [], tab: 'dashboard' };
 
       // Kerangka pemuatan: bentuknya mirip isi sebenarnya, jadi tidak ada loncatan layout saat data datang
       const skel = (n = 4) => `<div class="adm-skel" aria-hidden="true"><div class="sk sk-h"></div>${'<div class="sk sk-r"></div>'.repeat(n)}</div>`;
@@ -214,6 +214,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <aside class="adm-side">
               <a class="adm-brand" href="/admin" aria-label="Beranda admin"><i class="adm-dot" aria-hidden="true"></i><span><strong>TukuBaju</strong><small>Panel admin</small></span></a>
               <nav class="adm-nav" id="tabs" aria-label="Menu admin">
+              <button type="button" class="nav-i" data-tab="dashboard" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="1.6"/><rect x="13" y="4" width="7" height="5" rx="1.6"/><rect x="13" y="11" width="7" height="9" rx="1.6"/><rect x="4" y="15" width="7" height="5" rx="1.6"/></svg><span>Ringkasan</span></button>
               <button type="button" class="nav-i" data-tab="pesanan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/></svg><span>Pesanan</span><span class="ord-badge" id="ordBadge" hidden></span></button>
               <button type="button" class="nav-i" data-tab="produk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg><span>Produk</span></button>
               <button type="button" class="nav-i" data-tab="stok" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/></svg><span>Stok</span></button>
@@ -254,7 +255,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         state.tab = tab;
         markTab(tab);
         if (changed) { state.animNext = true; topNow(); }   // halaman baru mulai dari atas, dengan animasi masuk
-        ({ pesanan: renderOrders, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
+        ({ dashboard: renderDash, pesanan: renderOrders, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
       // ---------------------------------------------------------------- produk: daftar
@@ -1169,6 +1170,119 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         };
       }
 
+      // ---------------------------------------------------------------- ringkasan (dashboard)
+      // Satu layar: omzet & untung hari ini, pesanan menunggu, stok habis/menipis, produk terlaris.
+      // Tanpa migrasi baru: datanya dari orders, order_items, dan stok varian yang sudah dimuat.
+      // Omzet & untung dihitung sama seperti "Laporan untung" di tab Pesanan: pesanan dikonfirmasi/selesai,
+      // per tanggal konfirmasi. Pesanan yang masih menunggu belum dihitung.
+      const dashRange = { v: 30 };
+      const ago = (t) => {
+        const m = Math.max(0, Math.round((Date.now() - new Date(t).getTime()) / 60000));
+        return m < 1 ? 'baru saja' : m < 60 ? `${m} mnt lalu` : m < 1440 ? `${Math.floor(m / 60)} jam lalu` : `${Math.floor(m / 1440)} hari lalu`;
+      };
+      async function renderDash() {
+        const view = $('#view');
+        if (!view.querySelector('.dash')) view.innerHTML = skel(4);   // muat ulang / ganti periode: isi lama tetap tampil
+        const start = new Date(); start.setHours(0, 0, 0, 0);
+        const since = new Date(start); since.setDate(since.getDate() - (dashRange.v - 1));
+        const LIMIT = 1000;
+        const [done, wait] = await Promise.all([
+          // Satu kueri untuk "hari ini" dan "terlaris": semua pesanan terkonfirmasi sejak awal periode
+          withCost((cols) => sb.from('orders').select(`id, confirmed_at, order_items(${cols})`)
+            .in('status', ['dikonfirmasi', 'selesai']).gte('confirmed_at', since.toISOString())
+            .order('confirmed_at', { ascending: false }).limit(LIMIT)),
+          // Yang paling lama menunggu ditampilkan lebih dulu
+          sb.from('orders').select('id, code, created_at, order_items(price, qty)', { count: 'exact' })
+            .eq('status', 'menunggu').order('created_at', { ascending: true }).limit(5),
+        ]);
+        if (state.tab !== 'dashboard') return;   // sudah pindah tab selagi memuat
+
+        // --- omzet & untung hari ini + produk terlaris
+        const rows = done.data ?? [];
+        let omzet = 0, untung = 0, omzetOk = 0, pcs = 0, tanpa = 0, nHari = 0;
+        const top = new Map();
+        for (const o of rows) {
+          const hariIni = new Date(o.confirmed_at).getTime() >= start.getTime();
+          if (hariIni) nHari++;
+          for (const i of o.order_items ?? []) {
+            const t = top.get(i.product_name) || { name: i.product_name, qty: 0, rp: 0 };
+            t.qty += i.qty; t.rp += i.price * i.qty; top.set(i.product_name, t);
+            if (!hariIni) continue;
+            omzet += i.price * i.qty; pcs += i.qty;
+            if (i.cost_price != null) { untung += (i.price - i.cost_price) * i.qty; omzetOk += i.price * i.qty; }
+            else tanpa += i.qty;
+          }
+        }
+        const terlaris = [...top.values()].sort((a, b) => b.qty - a.qty || b.rp - a.rp).slice(0, 5);
+        const maxQty = terlaris[0]?.qty || 1;
+        const pct = omzetOk > 0 ? Math.round(untung / omzetOk * 100) : 0;
+
+        // --- pesanan menunggu
+        const nWait = wait.count ?? (wait.data ?? []).length;
+        const waitRows = wait.data ?? [];
+
+        // --- stok habis / menipis (dari data produk yang sudah dimuat; sama dengan tab Stok)
+        const vars = [];
+        state.products.forEach((p) => activeVars(p).forEach((v) => vars.push({ p, v })));
+        const out = vars.filter(({ v }) => v.stock <= 0).sort((a, b) => a.p.name.localeCompare(b.p.name));
+        const low = vars.filter(({ v }) => v.stock > 0 && v.stock <= LOW).sort((a, b) => a.v.stock - b.v.stock || a.p.name.localeCompare(b.p.name));
+        const alert = [...out, ...low], SHOW = 8;
+
+        const salesErr = done.error ? errMsg(done.error) : '';
+        const dash = (v) => (salesErr ? '—' : v);
+        const catatan = done.noCost
+          ? 'Modal per pesanan belum aktif di database, jadi untung belum bisa dihitung. Jalankan supabase/migrations/2026-12-10_order_profit.sql di Supabase > SQL Editor.'
+          : `Omzet dan untung dihitung dari pesanan yang sudah dikonfirmasi/selesai hari ini (per tanggal konfirmasi). Pesanan yang masih menunggu belum masuk.${tanpa ? ` ${tanpa} pcs belum ada modalnya, jadi tidak masuk untung.` : ''}`;
+
+        view.innerHTML = `
+          <div class="adm-top"><div><h2>Ringkasan</h2><p class="adm-desc">${esc(hariTgl(new Date()))}</p></div><button class="chip" id="dashRefresh">Muat ulang</button></div>
+          <div class="dash">
+            ${salesErr ? `<p class="adm-err">${esc(salesErr)}</p>` : ''}
+            ${wait.error ? `<p class="adm-err">${esc(errMsg(wait.error))}</p>` : ''}
+            <div class="st-stats">
+              <div class="st-card"><span>Omzet hari ini</span><strong>${dash(rp(omzet))}</strong><small>${dash(`${nHari} pesanan · ${pcs} pcs`)}</small></div>
+              <div class="st-card ${!salesErr && untung < 0 ? 'bad' : ''}"><span>Untung hari ini</span><strong>${dash(done.noCost ? '—' : rpS(untung))}</strong><small>${dash(done.noCost || omzetOk <= 0 ? 'Modal belum terisi' : `Margin ${pct < 0 ? '−' : ''}${Math.abs(pct)}%`)}</small></div>
+              <div class="st-card ${nWait ? 'warn' : ''}"><span>Pesanan menunggu</span><strong>${wait.error ? '—' : nWait}</strong><small>${nWait ? 'Perlu dikonfirmasi' : 'Semua sudah ditangani'}</small></div>
+              <div class="st-card ${out.length ? 'bad' : low.length ? 'warn' : ''}"><span>Stok perlu perhatian</span><strong>${out.length + low.length} varian</strong><small>${out.length} habis · ${low.length} menipis</small></div>
+            </div>
+            <p class="adm-sub dash-note">${esc(catatan)}</p>
+            <div class="dash-grid">
+              <section class="adm-card dash-sec" aria-label="Pesanan menunggu">
+                <div class="dash-h"><strong>Pesanan menunggu${nWait ? ` <span class="ord-badge">${nWait > 99 ? '99+' : nWait}</span>` : ''}</strong><button type="button" class="chip" data-go="pesanan">Lihat semua</button></div>
+                ${waitRows.length ? `<ul class="dash-list">${waitRows.map((o) => `
+                  <li class="dash-row"><span class="dash-main"><strong>${esc(o.code)}</strong><span class="adm-sub">${esc(ago(o.created_at))}</span></span><b>${rp((o.order_items || []).reduce((a, i) => a + i.price * i.qty, 0))}</b></li>`).join('')}</ul>
+                  ${nWait > waitRows.length ? `<p class="adm-sub dash-more">dan ${nWait - waitRows.length} pesanan lainnya (yang paling lama menunggu ditampilkan lebih dulu)</p>` : ''}`
+                  : '<p class="empty">Tidak ada pesanan yang menunggu.</p>'}
+              </section>
+              <section class="adm-card dash-sec" aria-label="Stok habis atau menipis">
+                <div class="dash-h"><strong>Stok habis / menipis</strong><button type="button" class="chip" data-go="stok">Buka Stok</button></div>
+                ${alert.length ? `<ul class="dash-list">${alert.slice(0, SHOW).map(({ p, v }) => `
+                  <li class="dash-row"><span class="dash-main"><strong>${esc(p.name)}</strong><span class="adm-sub"><i class="dash-sw" style="background:${esc(v.color_hex || '#ddd')}"></i>${esc(v.color)} · ${esc(v.size)}${p.is_published ? '' : ' · Draft'}</span></span><span class="dash-pill ${v.stock <= 0 ? 'bad' : 'warn'}">${v.stock <= 0 ? 'Habis' : `Sisa ${v.stock}`}</span></li>`).join('')}</ul>
+                  ${alert.length > SHOW ? `<p class="adm-sub dash-more">dan ${alert.length - SHOW} varian lainnya di tab Stok</p>` : ''}`
+                  : '<p class="empty">Semua stok aman.</p>'}
+              </section>
+              <section class="adm-card dash-sec dash-wide" aria-label="Produk terlaris">
+                <div class="dash-h"><strong>Produk terlaris</strong>
+                  <select id="dashRange" class="st-sort" aria-label="Periode terlaris">${[[7, '7 hari'], [30, '30 hari'], [90, '90 hari']].map(([v, t]) => `<option value="${v}" ${v === dashRange.v ? 'selected' : ''}>${t} terakhir</option>`).join('')}</select></div>
+                ${terlaris.length ? `<ol class="dash-list">${terlaris.map((t, n) => `
+                  <li class="dash-row"><span class="dash-rank">${n + 1}</span><span class="dash-main"><strong>${esc(t.name)}</strong><span class="dash-bar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(t.qty / maxQty * 100))}%"></i></span></span><span class="dash-num"><b>${t.qty} pcs</b><span class="adm-sub">${rp(t.rp)}</span></span></li>`).join('')}</ol>
+                  <p class="adm-sub dash-more">Urut berdasarkan jumlah terjual, dari pesanan dikonfirmasi/selesai.${rows.length >= LIMIT ? ` Dibatasi ${LIMIT} pesanan terbaru.` : ''}</p>`
+                  : `<p class="empty">${salesErr ? 'Data penjualan belum bisa dimuat.' : `Belum ada penjualan dalam ${dashRange.v} hari terakhir.`}</p>`}
+              </section>
+            </div>
+          </div>`;
+
+        $('#dashRefresh').onclick = async () => { await loadAll(); refreshOrderBadge(); if (state.tab === 'dashboard') renderDash(); };
+        $('#dashRange').onchange = (e) => { dashRange.v = Number(e.target.value); renderDash(); };
+        $('.dash').onclick = (e) => {
+          const b = e.target.closest('[data-go]');
+          if (!b) return;
+          if (b.dataset.go === 'pesanan') ordFilter.v = 'menunggu';
+          if (b.dataset.go === 'stok') { state.sf = 'semua'; state.ss = 'terendah'; state.sq = ''; }   // stok terendah di atas
+          go(b.dataset.go);
+        };
+      }
+
       // ---------------------------------------------------------------- kategori
       function renderCats() {
         $('#view').innerHTML = `
@@ -1613,6 +1727,29 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .st-card span { color: var(--muted); font-size: .78rem; }
   .st-card strong { font-family: var(--font-head); font-size: 1.25rem; overflow-wrap: anywhere; }
   .st-card.warn strong { color: #a36a00; }
+  .st-card small { color: var(--muted); font-size: .74rem; }
+  .dash { display: grid; gap: 12px; }
+  .dash .st-stats { margin-bottom: 0; }
+  .dash-note { margin: 0; font-size: .8rem; }
+  .dash-grid { display: grid; gap: 12px; align-items: start; }
+  @media (min-width: 900px) { .dash-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .dash-wide { grid-column: 1 / -1; } }
+  .dash-sec { display: grid; gap: 8px; align-content: start; min-width: 0; }
+  .dash-h { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+  .dash-h strong { font-family: var(--font-head); font-size: 1.02rem; }
+  .dash-list { list-style: none; margin: 0; padding: 0; display: grid; }
+  .dash-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); min-width: 0; }
+  .dash-row:first-child { border-top: 0; }
+  .dash-main { flex: 1 1 auto; display: grid; gap: 3px; min-width: 0; }
+  .dash-main strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dash-main .adm-sub { display: flex; align-items: center; gap: 6px; font-size: .8rem; }
+  .dash-sw { width: 10px; height: 10px; border-radius: 50%; border: 1px solid rgba(0,0,0,.18); flex: none; }
+  .dash-pill { flex: none; font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fde9c8; color: #8a4b00; }
+  .dash-pill.bad { background: #f3dad7; color: #8a2a20; }
+  .dash-rank { flex: none; width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; background: rgba(46,63,115,.1); color: var(--indigo); font: 700 .78rem var(--font-body); }
+  .dash-bar { display: block; height: 6px; border-radius: 999px; background: #eceae3; overflow: hidden; }
+  .dash-bar i { display: block; height: 100%; border-radius: inherit; background: var(--indigo); }
+  .dash-num { flex: none; display: grid; justify-items: end; gap: 2px; text-align: right; }
+  .dash-more { margin: 0; font-size: .8rem; }
   .st-card.bad strong { color: #a32a1f; }
   .st-tools { display: flex; gap: 8px; margin-bottom: 10px; }
   .st-tools .adm-search { margin-bottom: 0; flex: 1; min-width: 0; }
@@ -1691,10 +1828,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-ib:active { background: rgba(0,0,0,.06); }
   .adm-ib svg, .nav-i svg, .nav-l svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px;
     padding: 6px 8px calc(6px + var(--sab)); background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
   .nav-i { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 12px;
-    background: none; color: var(--muted); font: 500 .68rem var(--font-body); cursor: pointer; transition: color .18s, background-color .18s; }
+    background: none; color: var(--muted); font: 500 .64rem var(--font-body); cursor: pointer; transition: color .18s, background-color .18s; }
   .nav-i:active { background: rgba(0,0,0,.05); }
   .nav-i[aria-pressed="true"] { color: var(--indigo); font-weight: 700; }
   .nav-i[aria-pressed="true"]::before { content: ''; position: absolute; top: -7px; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--indigo); }
