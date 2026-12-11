@@ -607,7 +607,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const vRow = (v, i) => `
         <div class="v-row" data-i="${i}">
           <label class="v-f f-size"><span>Ukuran</span><input class="v-size" list="sizes" value="${esc(v.size)}" placeholder="Ukuran" aria-label="Ukuran"></label>
-          <label class="v-f f-color"><span>Warna</span><input class="v-color" value="${esc(v.color)}" placeholder="Warna" aria-label="Warna"></label>
+          <label class="v-f f-color"><span>Warna</span><input class="v-color" value="${esc(v.color)}" data-prev="${esc(v.color)}" placeholder="Warna" aria-label="Warna"></label>
           <label class="v-f f-hex"><span>Kode</span><input class="v-hex" type="color" value="${esc(v.color_hex || '#1f2937')}" aria-label="Kode warna"></label>
           <label class="v-f f-price"><span>Harga jual</span><input class="v-price money" type="text" inputmode="numeric" autocomplete="off" value="${fmtN(v.price)}" placeholder="Ikut harga jual" aria-label="Harga jual varian"></label>
           <label class="v-f f-stock"><span>Stok</span><input class="v-stock" type="number" min="0" step="1" value="${v.stock ?? 0}" aria-label="Stok"></label>
@@ -615,10 +615,25 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <button type="button" class="chip adm-danger" data-rm="${i}" aria-label="Hapus varian">✕</button>
         </div>`;
 
+      // Warna foto dipilih dari warna varian (tidak diketik), jadi ejaannya selalu sama dengan varian.
+      // Halaman produk mencocokkan foto dengan warna secara persis; beda satu huruf = foto tidak muncul saat warna dipilih.
+      const variantColors = () => {
+        const m = new Map();   // huruf kecil -> ejaan di varian
+        for (const v of ed.variants) { const c = (v.color || '').trim(); if (c && !m.has(c.toLowerCase())) m.set(c.toLowerCase(), c); }
+        return m;
+      };
+      const colorSelect = (cur) => {
+        const cols = variantColors(), c = String(cur || '').trim(), canon = cols.get(c.toLowerCase()), miss = c && !canon;
+        return `<select class="i-color${miss ? ' i-warn' : ''}" aria-label="Warna foto">
+          <option value="">Semua warna</option>
+          ${[...cols.values()].map((n) => `<option value="${esc(n)}" ${n === canon ? 'selected' : ''}>${esc(n)}</option>`).join('')}
+          ${miss ? `<option value="${esc(c)}" selected>${esc(c)} (tidak ada di varian)</option>` : ''}
+        </select>`;
+      };
       const iItem = (im, i) => `
         <div class="i-item" data-i="${i}">
           <img src="${esc(im.url)}" alt="">
-          <input class="i-color" list="colors" value="${esc(im.color)}" placeholder="Semua warna" aria-label="Warna foto">
+          ${colorSelect(im.color)}
           <div class="i-btns">
             ${im.file ? '<button type="button" class="chip" data-crop="1" aria-label="Crop ulang foto">✂ Crop</button>' : ''}
             <button type="button" class="chip" data-mv="-1" ${i === 0 ? 'disabled' : ''} aria-label="Geser ke depan">←</button>
@@ -667,7 +682,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
             <fieldset class="adm-sec ed-foto"><legend>Foto (foto pertama jadi sampul)</legend>
               <div id="ibox" class="i-grid"></div>
-              <datalist id="colors"></datalist>
+              <p class="adm-sub adm-bad" id="i-warn" hidden>Ada foto yang warnanya tidak ada di varian (ditandai merah). Pilih warna yang sesuai supaya foto muncul saat pembeli memilih warna itu.</p>
               <label class="chip adm-file">+ Tambah foto<input id="files" type="file" accept="image/*" multiple hidden></label>
               <p class="adm-sub">Setelah memilih foto, atur crop-nya dulu (bawaan 3:4, sama dengan tampilan kartu katalog). Foto lalu otomatis dikecilkan dan dikonversi ke WebP sebelum diupload. Foto berlabel “Baru” belum tersimpan: tekan Simpan untuk mengupload.</p>
             </fieldset>
@@ -701,6 +716,19 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (e.target.closest('.adm-gen')) $('#g-make').click();
         });
         $('#v-add').onclick = () => { collect(); ed.variants.push({ id: null, size: '', color: '', color_hex: '#1f2937', price: null, stock: 0, is_active: true }); renderVariants(); };
+        // Ganti nama warna di varian: label foto yang memakai nama lama ikut berganti otomatis
+        $('#vbox').addEventListener('change', (e) => {
+          const inp = e.target.closest('.v-color'); if (!inp) return;
+          const old = (inp.dataset.prev || '').trim(), now = inp.value.trim();
+          inp.dataset.prev = now;
+          collect();
+          const lo = old.toLowerCase();
+          let n = 0;
+          if (old && now && !ed.variants.some((v) => v.color.toLowerCase() === lo)) {   // tidak ada varian lain yang masih memakai nama lama
+            ed.images.forEach((im) => { if ((im.color || '').toLowerCase() === lo) { im.color = now; n++; } });
+          }
+          if (n) { renderImages(); toast(`${n} foto ikut diganti ke warna “${now}”`); } else renderColorList();
+        });
         $('#vbox').onclick = (e) => {
           const b = e.target.closest('[data-rm]'); if (!b) return;
           collect(); const [v] = ed.variants.splice(+b.dataset.rm, 1);
@@ -775,9 +803,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('#ibox').innerHTML = ed.images.length ? ed.images.map(iItem).join('') : '<p class="adm-sub">Belum ada foto.</p>';
         renderColorList();
       }
+      // Muat ulang pilihan warna di semua foto mengikuti warna varian terbaru
       function renderColorList() {
-        const colors = [...new Set(ed.variants.map((v) => v.color).filter(Boolean))];
-        const dl = $('#colors'); if (dl) dl.innerHTML = colors.map((c) => `<option value="${esc(c)}">`).join('');
+        $$('.i-color').forEach((el) => { el.outerHTML = colorSelect(el.value); });
+        const w = $('#i-warn'); if (w) w.hidden = !$('.i-color.i-warn');
       }
 
       // Baca isi form ke state sebelum render ulang bagian tertentu
@@ -1898,7 +1927,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .i-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 12px; }
   .i-item { position: relative; display: grid; gap: 6px; }
   .i-item img { width: 100%; aspect-ratio: 3/4; object-fit: cover; border-radius: 10px; background: #ecebe5; }
-  .i-item input { min-height: 36px !important; font-size: .85rem !important; }
+  .i-item input, .i-item select { min-height: 36px !important; font-size: .85rem !important; }
+  .i-item select.i-warn { border-color: #c0392b; background: #fdecea; }
   .i-btns { display: flex; gap: 4px; }
   .i-btns .chip { padding: 4px 10px; }
   .i-cover { position: absolute; top: 8px; left: 8px; background: var(--tag); font-size: .75rem; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
