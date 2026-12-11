@@ -2443,14 +2443,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
      label bagian huruf kapital, chip kecil, angka rupiah monospace.
      Warna: --indigo (aksen toko), --ink, --paper, --line, --tag. Paling akhir supaya menang.
      ===================================================================== */
-  body.adm { --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; --r: 10px; --sk-tint: color-mix(in srgb, var(--ink) 5%, var(--paper)); background: var(--paper); font-size: 14px; }
+  body.adm { --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; --r: 10px; --sk-tint: color-mix(in srgb, var(--ink) 5%, var(--paper)); --adm-dash: color-mix(in srgb, var(--indigo) 28%, #fff); background: var(--paper); font-size: 14px; }
 
   /* angka & harga: monospace seperti sinarkeu */
   body.adm .pr-now, body.adm .dash-num b, body.adm .dash-row > b, body.adm .ord-total b, body.adm .ord-items li > span:last-child { font-family: var(--font-mono); font-weight: 500; letter-spacing: -.01em; }
   body.adm .pr-now { font-size: 1.05rem; }
 
-  /* judul halaman: tebal kecil, garis tinta 2px di bawah */
-  body.adm .adm-top { align-items: flex-end; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 2px solid var(--ink); }
+  /* judul halaman: tebal kecil, garis putus-putus lembut di bawah (sama dengan beranda toko) */
+  body.adm .adm-top { align-items: flex-end; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 1.5px dashed var(--adm-dash); }
   body.adm .adm-top h2 { font: 700 1.15rem/1.25 var(--font-body); letter-spacing: -.01em; }
   body.adm .adm-top h2 .adm-sub { font-size: .82rem; }
   body.adm .adm-desc { font-size: .82rem; margin-top: 2px; }
@@ -2497,8 +2497,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       background-size: 54px 54px;
     }
     .adm-shell { grid-template-columns: 236px minmax(0, 1fr); }
-    body.adm .adm-side { gap: 0; padding: 24px 14px 16px; background: var(--paper); border-right: 1px solid var(--ink); overflow-y: auto; }
-    body.adm .adm-side > .adm-brand { padding: 4px 10px 18px; margin-bottom: 14px; border-bottom: 1px solid var(--ink); }
+    body.adm .adm-side { gap: 0; padding: 24px 14px 16px; background: var(--paper); border-right: 1.5px dashed var(--adm-dash); overflow-y: auto; }
+    body.adm .adm-side > .adm-brand { padding: 4px 10px 18px; margin-bottom: 14px; border-bottom: 1.5px dashed var(--adm-dash); }
     body.adm .adm-brand strong { font: 700 .98rem var(--font-body); }
     body.adm .adm-brand small { font-size: .7rem; }
     .nav-g { display: block; padding: 18px 10px 6px; color: var(--muted); font: 500 .66rem var(--font-body); letter-spacing: .1em; text-transform: uppercase; }
@@ -2510,7 +2510,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     body.adm .nav-i[aria-pressed="true"] { background: var(--indigo); color: var(--indigo-ink); font-weight: 700; }
     body.adm .nav-i[aria-pressed="true"] svg { color: currentColor; }
     @media (hover: hover) { body.adm .nav-i:not([aria-pressed="true"]):hover, body.adm .nav-l:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
-    body.adm .adm-side-foot { gap: 2px; padding-top: 14px; border-top: 1px solid var(--ink); }
+    body.adm .adm-side-foot { gap: 2px; padding-top: 14px; border-top: 1.5px dashed var(--adm-dash); }
 
     /* isi halaman dalam satu panel putih */
     body.adm .adm-wrap { width: auto; max-width: none; margin: 28px 24px 28px; padding: 26px 24px 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-height: calc(100dvh - 56px); }
