@@ -137,7 +137,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         b.then = (ok, fail) => t((r) => { schedulePurge(); return ok ? ok(r) : r; }, fail);
         return b;
       };
-      const state = { user: null, cats: [], products: [], tab: 'dashboard' };
+      // Posisi halaman disimpan di URL (#pesanan, #produk/<id>) supaya F5 tetap di halaman yang sama.
+      const ADM_TABS = ['dashboard', 'pesanan', 'produk', 'stok', 'kategori', 'pengaturan'];
+      const hashNav = () => {
+        let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch { /* hash rusak: pakai bawaan */ }
+        const [t, sub] = h.split('/');
+        return { tab: ADM_TABS.includes(t) ? t : 'dashboard', sub: sub || '' };
+      };
+      const setHash = (h) => { if (location.hash !== '#' + h) history.replaceState(null, '', location.pathname + location.search + '#' + h); };
+      const state = { user: null, cats: [], products: [], tab: hashNav().tab };
 
       // Kerangka pemuatan: bentuknya mirip isi sebenarnya, jadi tidak ada loncatan layout saat data datang
       const skel = (n = 4) => `<div class="adm-skel" aria-hidden="true"><div class="sk sk-h"></div>${'<div class="sk sk-r"></div>'.repeat(n)}</div>`;
@@ -264,11 +272,33 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('.adm-mact [data-tab]').onclick = () => go('pengaturan');
         $$('[data-logout]').forEach((b) => b.addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; loggingOut = true; await sb.auth.signOut({ scope: 'local' }); location.assign('/'); }));
         watchView();
+        const nav = hashNav();
+        restoreUi();
         go(state.tab);
+        // Sedang membuka editor produk saat F5: buka lagi editor yang sama
+        if (nav.tab === 'produk' && state.tab === 'produk' && nav.sub) {
+          if (nav.sub === 'baru') openEditor(null);
+          else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(nav.sub)) openEditor(nav.sub);
+        }
         refreshOrderBadge();
       }
 
       window.addEventListener('beforeunload', (e) => { if (state.dirty) e.preventDefault(); });
+      // Pilihan filter ikut bertahan saat F5 (hanya selama tab browser ini terbuka)
+      const UI_KEY = 'tk-adm-ui-v1';
+      window.addEventListener('pagehide', () => {
+        try { sessionStorage.setItem(UI_KEY, JSON.stringify({ of: ordFilter.v, om: ordMonth.v, dr: dashRange.v, pf: state.f || 'semua' })); } catch { /* abaikan */ }
+      });
+      function restoreUi() {
+        try {
+          const u = JSON.parse(sessionStorage.getItem(UI_KEY) || 'null');
+          if (!u) return;
+          if (['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].includes(u.of)) ordFilter.v = u.of;
+          if (/^\d{4}-\d{2}$/.test(u.om)) ordMonth.v = u.om;
+          if ([7, 30, 90].includes(u.dr)) dashRange.v = u.dr;
+          if (['semua', 'tayang', 'draft', 'habis'].includes(u.pf)) state.f = u.pf;
+        } catch { /* data rusak: pakai bawaan */ }
+      }
       const bolehTinggalkan = () => !state.dirty || confirm('Perubahan belum disimpan. Tinggalkan halaman ini?');
 
       function go(tab) {
@@ -277,6 +307,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const changed = tab !== state.tab || !!ed || !$('#view').firstElementChild;
         if (ed) { ed.images.forEach((im) => im.url?.startsWith('blob:') && URL.revokeObjectURL(im.url)); ed = null; }
         state.tab = tab;
+        setHash(tab);
         markTab(tab);
         if (changed) { state.animNext = true; topNow(); }   // halaman baru mulai dari atas, dengan animasi masuk
         ({ dashboard: renderDash, pesanan: renderOrders, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
@@ -549,6 +580,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       let ed = null;
 
       async function openEditor(id) {
+        setHash('produk/' + (id || 'baru'));
         ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', base_price: '', discount_percent: '', cost_price: '', is_published: false, is_featured: false },
                variants: [], images: [], removedImgs: [], removedVariantIds: [] };
         state.animNext = true; topNow();
