@@ -160,17 +160,21 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               ? `<p class="adm-sub">Masuk sebagai ${esc(user.email)}</p><button class="btn" id="logout">Keluar</button>`
               : `<form id="lf" class="adm-form">
                    <label>Email<input type="email" name="email" required autocomplete="username"></label>
-                   <label>Password<input type="password" name="password" required autocomplete="current-password"></label>
-                   <label class="adm-show"><input type="checkbox" id="showpw"> Tampilkan password</label>
+                   <div class="adm-pw"><label>Password<input type="password" name="password" required autocomplete="current-password"></label>
+                   <button type="button" id="showpw" aria-label="Tampilkan password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></div>
                    <button class="btn" type="submit">Masuk</button>
                  </form>`}
           </div>`;
         $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); location.assign('/'); });
-        $('#showpw')?.addEventListener('change', (e) => { $('[name=password]').type = e.target.checked ? 'text' : 'password'; });
+        $('#showpw')?.addEventListener('click', (e) => {
+          const b = e.currentTarget, show = b.getAttribute('aria-pressed') !== 'true';
+          b.setAttribute('aria-pressed', show);
+          $('[name=password]').type = show ? 'text' : 'password';
+        });
         $('#lf')?.addEventListener('submit', async (e) => {
           e.preventDefault();
           const f = new FormData(e.target);
-          const btn = $('button', e.target); btn.disabled = true;
+          const btn = $('[type=submit]', e.target); btn.disabled = true;
           const { error } = await sb.auth.signInWithPassword({ email: f.get('email'), password: f.get('password') });
           if (error) { renderLogin(error.message === 'Invalid login credentials' ? 'Email atau password salah.' : error.message); return; }
           boot();
@@ -2163,4 +2167,18 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   body.adm .adm-opt legend + * { clear: both; }
   body.adm .adm-sets .bank-rows, body.adm .adm-sets .bank-row { gap: 10px; }
   body.adm .adm-sets .adm-check { min-height: 32px; }
+
+  /* login: menyatu dengan latar, tanpa kartu */
+  body.adm .adm-login { width: min(360px, 100%); padding: 0 8px; gap: 28px; background: none; border: 0; border-radius: 0; box-shadow: none; }
+  body.adm .adm-login h1 { font-size: 1.9rem; letter-spacing: -.02em; text-align: left; margin: 0; }
+  body.adm .adm-login .adm-form { gap: 16px; }
+  body.adm .adm-login label { display: grid; gap: 8px; }
+  body.adm .adm-login .adm-form input[name] { width: 100%; min-height: 52px; padding: 0 16px; border: 1px solid transparent; border-radius: 14px; background: #e9e7df; transition: background-color .2s, border-color .2s; }
+  body.adm .adm-login .adm-form input[name]:focus { background: #fff; border-color: var(--indigo); }
+  body.adm .adm-pw { position: relative; }
+  body.adm .adm-login .adm-form .adm-pw input[name] { padding-right: 56px; }
+  .adm-pw button { position: absolute; right: 4px; bottom: 4px; width: 44px; height: 44px; display: grid; place-items: center; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
+  .adm-pw svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+  .adm-pw button[aria-pressed="false"] .slash { display: none; }
+  body.adm .adm-login .btn { width: 100%; min-height: 52px; margin-top: 8px; }
 </style>
