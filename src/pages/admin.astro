@@ -147,7 +147,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         }).observe($('#view'), { childList: true });
       }
       const topNow = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      const markTab = (tab) => $$('#tabs [data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+      const markTab = (tab) => $$('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
 
       // ---------------------------------------------------------------- login
       function renderLogin(msg = '', user = null) {
@@ -235,6 +235,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <header class="adm-mtop">
                 <a class="adm-brand" href="/admin" aria-label="Beranda admin"><i class="adm-dot" aria-hidden="true"></i><span><strong>TukuBaju</strong><small>Panel admin</small></span></a>
                 <span class="adm-mact">
+                  <button type="button" class="adm-ib" data-tab="pengaturan" aria-pressed="false" aria-label="Pengaturan"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg></button>
                   <a class="adm-ib" href="/" aria-label="Lihat toko"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"/></svg></a>
                   <button type="button" class="adm-ib" data-logout aria-label="Keluar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/></svg></button>
                 </span>
@@ -243,6 +244,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             </div>
           </div>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
+        $('.adm-mact [data-tab]').onclick = () => go('pengaturan');
         $$('[data-logout]').forEach((b) => b.addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); }));
         watchView();
         go(state.tab);
@@ -1857,13 +1859,15 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-mact { display: flex; gap: 4px; }
   .adm-ib { width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 12px; background: none; color: var(--ink); cursor: pointer; }
   .adm-ib:active { background: rgba(0,0,0,.06); }
+  .adm-ib[aria-pressed="true"] { background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo); }
   .adm-ib svg, .nav-i svg, .nav-l svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px;
+  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
     padding: 6px 8px calc(6px + var(--sab)); background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
   .nav-i { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 12px;
     background: none; color: var(--muted); font: 500 .64rem var(--font-body); cursor: pointer; transition: color .18s, background-color .18s; }
   .nav-i:active { background: rgba(0,0,0,.05); }
+  @media (max-width: 899px) { .adm-nav .nav-i[data-tab="pengaturan"] { display: none; } } /* di HP lewat ikon gear di header */
   .nav-i[aria-pressed="true"] { color: var(--indigo); font-weight: 700; }
   .nav-i[aria-pressed="true"]::before { content: ''; position: absolute; top: -7px; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--indigo); }
   .nav-i .ord-badge { position: absolute; top: 3px; left: calc(50% + 4px); margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: .64rem; box-shadow: 0 0 0 2px #fff; }
