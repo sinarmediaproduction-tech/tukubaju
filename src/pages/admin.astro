@@ -72,8 +72,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         t.textContent = msg; t.className = 'adm-toast show' + (bad ? ' bad' : '');
         clearTimeout(toastT); toastT = setTimeout(() => (t.className = 'adm-toast'), bad ? 6000 : 2600);
       }
+      // Sesi login hilang (mis. token tidak bisa diperbarui karena akun yang sama keluar di perangkat lain).
+      // Setelah itu permintaan berjalan sebagai "anon", jadi simpan ditolak dengan "permission denied".
+      let sessionLost = false, loggingOut = false;
       function errMsg(e) {
         const m = e?.message || String(e);
+        if (sessionLost && /permission denied|row-level security|JWT/i.test(m)) return 'Sesi login berakhir. Muat ulang halaman lalu masuk lagi. Isian yang belum tersimpan perlu diisi ulang.';
         const pt = m.match(/permission denied for (?:table|view) (\w+)/i);
         if (pt && /^(orders|order_items|product_costs)$/.test(pt[1])) return `Izin tabel ${pt[1]} belum diberikan ke admin. Jalankan supabase/migrations/2026-12-10_fix_grants.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.`;
         if (/permission denied|row-level security/i.test(m)) return 'Izin ditolak. Pastikan supabase/admin.sql sudah dijalankan dan akun ini terdaftar sebagai admin. (' + m + ')';
@@ -90,6 +94,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       }
 
       const sb = createClient(url, key, { auth: { persistSession: true, autoRefreshToken: true } });
+      sb.auth.onAuthStateChange((event) => {
+        if (event === 'SIGNED_IN') sessionLost = false;
+        if (event !== 'SIGNED_OUT' || loggingOut) return;
+        sessionLost = true;
+        if (!state.user) return;
+        if (!state.dirty) renderLogin('Sesi login berakhir. Silakan masuk lagi.');
+        else toast('Sesi login berakhir, perubahan belum bisa disimpan. Salin isian Anda, muat ulang halaman, lalu masuk lagi.', true);
+      });
       const imgUrl = (p) => sb.storage.from('product-images').getPublicUrl(p).data.publicUrl;
 
       // Setiap perubahan data (produk, varian, foto, kategori, stok, pesanan) memicu pembersihan cache halaman
@@ -166,7 +178,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                  </form>`}
             <a class="adm-home" href="/">Kembali ke beranda</a>
           </div>`;
-        $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); location.assign('/'); });
+        $('#logout')?.addEventListener('click', async () => { loggingOut = true; await sb.auth.signOut({ scope: 'local' }); location.assign('/'); });
         $('#showpw')?.addEventListener('click', (e) => {
           const b = e.currentTarget, show = b.getAttribute('aria-pressed') !== 'true';
           b.setAttribute('aria-pressed', show);
@@ -250,7 +262,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           </div>`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
         $('.adm-mact [data-tab]').onclick = () => go('pengaturan');
-        $$('[data-logout]').forEach((b) => b.addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; await sb.auth.signOut(); location.assign('/'); }));
+        $$('[data-logout]').forEach((b) => b.addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; loggingOut = true; await sb.auth.signOut({ scope: 'local' }); location.assign('/'); }));
         watchView();
         go(state.tab);
         refreshOrderBadge();
