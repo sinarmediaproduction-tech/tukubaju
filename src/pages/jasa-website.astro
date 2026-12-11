@@ -13,6 +13,14 @@ const fitur = [
   ['Ringkasan penjualan', 'Omzet, keuntungan, stok menipis, dan produk terlaris.'],
   ['Nyaman di HP', 'Tampilan mengikuti layar dan bisa dipasang seperti aplikasi.'],
 ];
+
+const faq = [
+  ['Saya tidak bisa coding. Apakah tetap bisa mengelola toko?', 'Bisa. Produk, stok, pesanan, teks beranda, warna situs, dan rekening diatur lewat panel admin. Anda cukup mengisi formulir, tanpa menyentuh kode.'],
+  ['Bagaimana pembeli memesan?', 'Pembeli memilih produk, memasukkannya ke keranjang, lalu mengirim pesanan ke WhatsApp toko. Pesanannya juga tercatat di panel admin.'],
+  ['Metode pembayaran apa yang tersedia?', 'Bayar di tempat (COD) dan transfer bank, dengan konfirmasi manual oleh pemilik toko. Pembayaran otomatis belum termasuk.'],
+  ['Apakah bisa dipakai selain untuk toko baju?', 'Versi sekarang paling pas untuk produk dengan pilihan ukuran dan warna. Untuk jenis usaha lain, misalnya kue, tampilannya perlu disesuaikan dulu.'],
+  ['Berapa biaya dan lama pengerjaannya?', 'Tergantung kebutuhan toko Anda. Kirim pesan lewat WhatsApp untuk mendapatkan penawaran.'],
+];
 ---
 <Base title="Jasa Pembuatan Website Toko" description="Sinarmedia membuat website toko online seperti TukuBaju: katalog, keranjang, pesanan lewat WhatsApp, dan panel admin.">
   <div class="wrap jasa">
@@ -27,6 +35,17 @@ const fitur = [
       ))}
     </ul>
     <p class="note">Cocok untuk toko baju, hijab, sepatu, dan usaha lain yang berjualan dengan pilihan ukuran atau warna. Harga dan lama pengerjaan disesuaikan dengan kebutuhan.</p>
+
+    <section class="faq" aria-labelledby="faq-judul">
+      <h2 id="faq-judul">Pertanyaan yang sering <em>ditanya</em>.</h2>
+      {faq.map(([tanya, jawab]) => (
+        <details name="faq">
+          <summary>{tanya}</summary>
+          <p>{jawab}</p>
+        </details>
+      ))}
+      <p class="faq-more">Masih ada pertanyaan? <a href={waLink} target="_blank" rel="noopener">Chat lewat WhatsApp</a>.</p>
+    </section>
   </div>
 </Base>
 
@@ -40,5 +59,18 @@ const fitur = [
   li { display: grid; gap: 2px; padding: 14px 0; border-bottom: 1px solid var(--line); }
   li span, .note { color: var(--muted); }
   .note { margin: 20px 0 32px; }
+  .faq { margin: 56px 0 24px; }
+  .faq h2 { margin: 0 0 28px; font-size: clamp(1.75rem, 7vw, 2.6rem); line-height: 1.25; text-align: center; color: var(--indigo); text-wrap: balance; }
+  .faq h2 em { display: inline-block; padding: 0 10px; border-radius: 6px; background: var(--indigo); color: #fff; }
+  .faq details { border-top: 1px solid var(--line); }
+  .faq details:last-of-type { border-bottom: 1px solid var(--line); }
+  .faq summary { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 22px 0; list-style: none; cursor: pointer; font-weight: 600; color: var(--indigo); }
+  .faq summary::-webkit-details-marker { display: none; }
+  .faq summary::after { content: '+'; flex: none; font-size: 1.5rem; font-weight: 400; line-height: 1; transition: transform .2s; }
+  .faq details[open] summary::after { transform: rotate(45deg); }
+  .faq details p { margin: -6px 0 22px; color: var(--muted); line-height: 1.7; }
+  .faq-more { margin-top: 20px; text-align: center; color: var(--muted); }
+  .faq-more a { color: var(--indigo); font-weight: 600; }
+  @media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
   @media (min-width: 720px) { .cta { display: inline-flex; } }
 </style>
