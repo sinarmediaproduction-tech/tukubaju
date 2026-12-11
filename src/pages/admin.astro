@@ -31,6 +31,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const $$ = (s, r = document) => [...r.querySelectorAll(s)];
       const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
       const rp = (n) => 'Rp' + new Intl.NumberFormat('id-ID').format(n || 0);
+      // Hari + tanggal, mis. "Senin, 7 Des 2026" (kosong kalau tanggalnya tidak ada/tidak valid)
+      const hariTgl = (t) => { const d = new Date(t); return t && !isNaN(d) ? d.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' }) : ''; };
       const slugify = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80);
       // Kolom harga: tampil dengan pemisah ribuan (1.250.000), nilai yang disimpan tetap angka murni
       const fmtN = (v) => (v === '' || v == null || isNaN(+v) ? '' : new Intl.NumberFormat('id-ID').format(Math.round(+v)));
@@ -279,6 +281,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <strong class="pr-name">${esc(p.name)}</strong>
               <div class="pr-price">${p.discount_percent ? `<b class="pr-now">${rp(Math.floor((p.base_price * (100 - p.discount_percent) + 50) / 100))}</b><s>${rp(p.base_price)}</s><span class="pr-off">-${p.discount_percent}%</span>` : `<b class="pr-now">${rp(p.base_price)}</b>`}</div>
               ${p.cost_price != null ? `<span class="pr-cost">Modal ${rp(p.cost_price)}</span>` : ''}
+              ${hariTgl(p.created_at) ? `<span class="pr-cost pr-date">Ditambahkan ${esc(hariTgl(p.created_at))}</span>` : ''}
               <div class="pr-meta">
                 ${u ? `<span class="pr-pill ${u.rp < 0 ? 'bad' : 'good'}">Untung ${untungTxt(u)}</span>` : ''}
                 <span class="pr-pill ${stokCls}">${stokTxt}</span>
@@ -529,6 +532,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const { data: p, error } = await sb.from('products')
             .select('*, product_variants(*), product_images(*)').eq('id', id).single();
           if (error) { toast(errMsg(error), true); ed = null; go(state.tab); return; }
+          ed.created_at = p.created_at;
           ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '',
                       base_price: p.base_price, discount_percent: p.discount_percent || '', cost_price: '', is_published: p.is_published, is_featured: p.is_featured };
           // Modal diambil dari daftar yang sudah dimuat (loadAll), bukan query terpisah: kalau query itu gagal,
@@ -571,7 +575,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       function renderEditor() {
         const f = ed.form;
         $('#view').innerHTML = `
-          <div class="adm-top"><h2>${ed.id ? 'Edit produk' : 'Produk baru'}</h2><button class="chip" id="back">← Kembali</button></div>
+          <div class="adm-top"><div><h2>${ed.id ? 'Edit produk' : 'Produk baru'}</h2>${ed.created_at && hariTgl(ed.created_at) ? `<p class="adm-desc">Ditambahkan ${esc(hariTgl(ed.created_at))}</p>` : ''}</div><button class="chip" id="back">← Kembali</button></div>
           <form id="pf" class="adm-form adm-card ed-cols" novalidate>
             <div class="ed-col ed-data">
             <div class="adm-grid">
