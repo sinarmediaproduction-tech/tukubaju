@@ -164,6 +164,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                    <button type="button" id="showpw" aria-label="Tampilkan password" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></div>
                    <button class="btn" type="submit">Masuk</button>
                  </form>`}
+            <a class="adm-home" href="/">Kembali ke beranda</a>
           </div>`;
         $('#logout')?.addEventListener('click', async () => { await sb.auth.signOut(); location.assign('/'); });
         $('#showpw')?.addEventListener('click', (e) => {
@@ -2181,4 +2182,6 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-pw svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
   .adm-pw button[aria-pressed="false"] .slash { display: none; }
   body.adm .adm-login .btn { width: 100%; min-height: 52px; margin-top: 8px; }
+  body.adm .adm-login .adm-home { justify-self: center; display: inline-flex; align-items: center; min-height: 44px; margin-top: -16px; padding: 0 16px; color: var(--muted); font-weight: 600; font-size: .92rem; text-decoration: none; }
+  body.adm .adm-login .adm-home:hover { color: var(--indigo); text-decoration: underline; text-underline-offset: 3px; }
 </style>
