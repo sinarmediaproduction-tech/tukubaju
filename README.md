@@ -101,6 +101,8 @@ grant update on public.store_settings to authenticated;
 Kelola produk, varian (ukuran × warna × stok), foto, kategori, dan pengaturan toko (nama, nomor WA, template pesan)
 tanpa menyentuh SQL.
 
+Halaman awal admin adalah tab **Ringkasan**: omzet dan untung hari ini, pesanan yang menunggu konfirmasi, varian yang stoknya habis atau menipis (sisa 1–3 pcs), dan produk terlaris (pilih 7/30/90 hari). Angkanya dihitung dari pesanan yang sudah dikonfirmasi/selesai (per tanggal konfirmasi), sama seperti Laporan untung di tab Pesanan. Tidak perlu migrasi tambahan; untung baru muncul kalau modal produk sudah diisi dan `supabase/migrations/2026-12-10_order_profit.sql` sudah dijalankan.
+
 Pemasangan (sekali saja):
 1. Supabase > Authentication > Users > **Add user** (email + password, centang *Auto Confirm User*).
 2. Edit email di `supabase/admin.sql`, lalu jalankan seluruh isinya di SQL Editor.

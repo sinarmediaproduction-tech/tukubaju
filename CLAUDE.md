@@ -4,7 +4,7 @@ Panduan untuk Claude (dan siapa pun) yang mengerjakan repo ini. Bahasa kerja: **
 
 ## Apa ini
 
-TukuBaju adalah katalog/toko baju online. Pembeli memilih model, warna, ukuran, memasukkannya ke keranjang, lalu **memesan lewat WhatsApp**. Pesanan juga dicatat di database; pemilik toko mengelola produk, stok, pesanan, dan laporan untung lewat panel `/admin`.
+TukuBaju adalah katalog/toko baju online. Pembeli memilih model, warna, ukuran, memasukkannya ke keranjang, lalu **memesan lewat WhatsApp**. Pesanan juga dicatat di database; pemilik toko mengelola produk, stok, pesanan, dan laporan untung lewat panel `/admin`, yang dibuka di tab **Ringkasan** (omzet & untung hari ini, pesanan menunggu, stok habis/menipis, produk terlaris).
 
 Rencana pengembangan (belum dikerjakan): Midtrans + ongkir/pengiriman otomatis. Lihat `docs/ARSITEKTUR-PEMBAYARAN-PENGIRIMAN.md`. Kebutuhan produk lengkap ada di `docs/PRD.md`.
 
@@ -41,7 +41,7 @@ src/pages/produk/[slug].astro detail produk, galeri, pilih warna/ukuran, WhatsAp
 src/pages/keranjang.astro     keranjang, alamat, metode bayar, kirim pesan WhatsApp
 src/pages/keranjang-data.ts   GET harga/stok/foto terbaru untuk isi keranjang
 src/pages/pesan.ts            POST: catat pesanan (RPC create_order)
-src/pages/admin.astro         seluruh panel admin (satu file besar, skrip sisi klien)
+src/pages/admin.astro         seluruh panel admin (satu file besar, skrip sisi klien); tab: Ringkasan (halaman awal), Pesanan, Produk, Stok, Kategori, Pengaturan
 src/pages/api/purge.ts        POST (admin): bersihkan cache halaman publik + cache pengaturan
 src/pages/status.ts           diagnosis sementara (/status); README menyarankan dihapus kalau situs sudah stabil
 src/pages/{sitemap.xml,robots.txt,manifest.webmanifest}.ts
@@ -65,12 +65,13 @@ docs/                         PRD dan rancangan arsitektur
 - Tabel `orders`/`order_items` tidak bisa diakses `anon`; pembeli hanya lewat RPC `create_order` (batas 200 pesanan/jam).
 - Jangan memakai **service role key** di kode yang ikut ke browser. Saat ini aplikasi hanya memakai anon key. Service role baru direncanakan untuk webhook server (lihat dokumen arsitektur).
 - Stok **berkurang saat admin menekan "Konfirmasi"** (`set_order_status`), bukan saat pesanan masuk. Dibatalkan setelah konfirmasi = stok kembali. Ubah stok manual lewat `adjust_stock` (selisih atomik), bukan angka mutlak.
+- **Angka omzet/untung di admin satu definisi**: hanya pesanan `dikonfirmasi`/`selesai`, dihitung per `confirmed_at`, untung memakai `order_items.cost_price` (barang tanpa modal tidak dihitung). Dipakai bersama oleh "Laporan untung" (`loadReport`) dan tab Ringkasan (`renderDash`); kalau salah satu diubah, samakan yang lain. Batas "menipis" juga satu: konstanta `LOW` (dipakai tab Stok, kartu produk, dan Ringkasan).
 - Rupiah selalu **integer** tanpa desimal. Diskon: `afterDisc()` di `src/lib/format.ts` harus tetap sama dengan rumus di trigger `apply_discount` (migrasi `2026-12-11_discount.sql`), yang menerapkan diskon pada harga di `order_items`.
 
 ### Migrasi
 - Satu file per perubahan di `supabase/migrations/`, nama `YYYY-MM-DD_nama.sql`, **idempoten** (`add column if not exists`, `create or replace`, `drop ... if exists`).
 - Perubahan skema juga dicerminkan di `supabase/schema.sql`.
-- Kode harus **tahan kalau migrasi belum dijalankan** (pola yang sudah ada: `'kolom' in s` di admin, fallback `create_order` tanpa `p_payment`, `withCost`/`withPay` di tab Pesanan). Tampilkan pesan yang menyebut file migrasi yang perlu dijalankan.
+- Kode harus **tahan kalau migrasi belum dijalankan** (pola yang sudah ada: `'kolom' in s` di admin, fallback `create_order` tanpa `p_payment`, `withCost`/`withPay` di tab Pesanan, `withCost` juga di Ringkasan). Tampilkan pesan yang menyebut file migrasi yang perlu dijalankan.
 - Migrasi dijalankan manual oleh pemilik di Supabase > SQL Editor. Sebutkan itu setiap kali menambah migrasi.
 
 ### Front-end
@@ -82,6 +83,8 @@ docs/                         PRD dan rancangan arsitektur
 - **Kode pesanan** `TK-XXXXXX` (alfabet tanpa I dan O) dibuat di browser dan ikut ditulis di pesan WhatsApp; pencatatan ke `/pesan` berjalan di belakang layar dan gagal diam-diam supaya WhatsApp tetap terbuka.
 - **Footer disembunyikan di layar < 720px** (`global.css`). Perubahan footer hanya terlihat di tablet/desktop kecuali aturan itu diubah.
 - Panel admin diberi `body.adm`; gaya toko memakai `body:not(.adm)`. Jaga pemisahan ini.
+- Tab admin didaftarkan di tiga tempat: tombol di `renderShell`, peta fungsi di `go()`, dan `state.tab` bawaan (sekarang `'dashboard'`). Menu bawah di HP memakai `grid-template-columns: repeat(6, …)`; kalau menambah/mengurangi tab, sesuaikan jumlah kolom itu dan cek label tidak terpotong di layar sempit.
+- Tab Ringkasan (`renderDash`) tidak butuh migrasi: omzet/untung/terlaris dari satu kueri `orders` + `order_items` (maks 1000 pesanan, periode terlaris 7/30/90 hari), pesanan menunggu dari kueri terpisah (hitungan + 5 terlama), stok dari `state.products` yang sudah dimuat. Tombol "Muat ulang" memanggil `loadAll()` dulu.
 - Teks UI memakai bahasa santai-sopan ("Isi alamat pengiriman dulu ya"). Ikuti nada yang ada.
 - HP-first: uji tampilan di lebar sempit, dan pastikan target sentuh cukup besar.
 

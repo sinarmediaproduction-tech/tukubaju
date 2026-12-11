@@ -86,6 +86,7 @@ Login lewat Supabase Auth; hanya akun yang terdaftar di tabel `admins` yang dapa
 | A-12 | Pengaturan metode bayar: COD, transfer bank (hingga 5 rekening), catatan pembayaran | Ada |
 | A-13 | Optimasi foto lama (kecilkan, WebP, thumbnail) dari browser admin | Ada |
 | A-14 | Perubahan di admin langsung membersihkan cache halaman publik | Ada |
+| A-17 | **Ringkasan** (halaman awal admin): omzet dan untung hari ini, pesanan menunggu (5 terlama), varian stok habis/menipis, produk terlaris 7/30/90 hari; tanpa migrasi | Ada |
 | A-15 | Status pembayaran, ongkir, dan resi di tab Pesanan; tombol "Buat resi" | Rencana |
 | A-16 | Pengaturan asal pengiriman, kurir aktif, dan Midtrans | Rencana |
 
@@ -99,10 +100,11 @@ Login lewat Supabase Auth; hanya akun yang terdaftar di tabel `admins` yang dapa
 5. Admin mengonfirmasi stok dan ongkir lewat chat; pembeli membayar (COD atau transfer + bukti).
 
 **Admin memproses**
-1. Pesanan baru muncul di tab Pesanan (status "menunggu"); cocokkan kode dengan chat.
-2. Tekan "Konfirmasi" → stok berkurang.
-3. Setelah barang diterima pembeli → "Tandai selesai". Dibatalkan → stok kembali (jika sudah dikonfirmasi).
-4. Cek laporan untung bulanan.
+1. Buka admin: tab Ringkasan menunjukkan pesanan yang menunggu, stok yang perlu diisi ulang, serta omzet dan untung hari ini.
+2. Pesanan baru muncul di tab Pesanan (status "menunggu"); cocokkan kode dengan chat.
+3. Tekan "Konfirmasi" → stok berkurang.
+4. Setelah barang diterima pembeli → "Tandai selesai". Dibatalkan → stok kembali (jika sudah dikonfirmasi).
+5. Cek laporan untung bulanan.
 
 **Alur target (rencana):** ongkir otomatis → bayar via Midtrans → webhook menandai lunas dan mengurangi stok → admin membuat resi dari panel. Rincian di `docs/ARSITEKTUR-PEMBAYARAN-PENGIRIMAN.md`.
 
