@@ -18,7 +18,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=DM+Sans:wght@400;500;600;700&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" />
     <style is:inline id="accentCss" set:html={accentCss(accent)}></style>
   </head>
   <body class="adm">
@@ -244,11 +244,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <aside class="adm-side">
               <a class="adm-brand" href="/admin" aria-label="Beranda admin"><i class="adm-dot" aria-hidden="true"></i><span><strong>TukuBaju</strong><small>Panel admin</small></span></a>
               <nav class="adm-nav" id="tabs" aria-label="Menu admin">
+              <span class="nav-g" aria-hidden="true">01 / <b>Toko</b></span>
               <button type="button" class="nav-i" data-tab="dashboard" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="1.6"/><rect x="13" y="4" width="7" height="5" rx="1.6"/><rect x="13" y="11" width="7" height="9" rx="1.6"/><rect x="4" y="15" width="7" height="5" rx="1.6"/></svg><span>Ringkasan</span></button>
               <button type="button" class="nav-i" data-tab="pesanan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/></svg><span>Pesanan</span><span class="ord-badge" id="ordBadge" hidden></span></button>
+              <span class="nav-g" aria-hidden="true">02 / <b>Katalog</b></span>
               <button type="button" class="nav-i" data-tab="produk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg><span>Produk</span></button>
               <button type="button" class="nav-i" data-tab="stok" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/></svg><span>Stok</span></button>
               <button type="button" class="nav-i" data-tab="kategori" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><span>Kategori</span></button>
+              <span class="nav-g" aria-hidden="true">03 / <b>Kelola</b></span>
               <button type="button" class="nav-i" data-tab="pengaturan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Pengaturan</span></button>
               </nav>
               <div class="adm-side-foot">
@@ -2433,4 +2436,84 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   body.adm .adm-login .btn { width: 100%; min-height: 52px; margin-top: 8px; }
   body.adm .adm-login .adm-home { justify-self: center; display: inline-flex; align-items: center; min-height: 44px; margin-top: -16px; padding: 0 16px; color: var(--muted); font-weight: 600; font-size: .92rem; text-decoration: none; }
   body.adm .adm-login .adm-home:hover { color: var(--indigo); text-decoration: underline; text-underline-offset: 3px; }
+  /* =====================================================================
+     GAYA SINARKEU (warna tetap TukuBaju)
+     Sidebar polos dengan kelompok menu bernomor, isi halaman di satu panel putih
+     di atas latar kisi, judul bergaris tebal, kartu statistik dengan penanda kotak,
+     label bagian huruf kapital, chip kecil, angka rupiah monospace.
+     Warna: --indigo (aksen toko), --ink, --paper, --line, --tag. Paling akhir supaya menang.
+     ===================================================================== */
+  body.adm { --font-mono: 'DM Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace; --r: 10px; --sk-tint: color-mix(in srgb, var(--ink) 5%, var(--paper)); background: var(--paper); font-size: 14px; }
+
+  /* angka & harga: monospace seperti sinarkeu */
+  body.adm .pr-now, body.adm .dash-num b, body.adm .dash-row > b, body.adm .ord-total b, body.adm .ord-items li > span:last-child { font-family: var(--font-mono); font-weight: 500; letter-spacing: -.01em; }
+  body.adm .pr-now { font-size: 1.05rem; }
+
+  /* judul halaman: tebal kecil, garis tinta 2px di bawah */
+  body.adm .adm-top { align-items: flex-end; padding-bottom: 14px; margin-bottom: 20px; border-bottom: 2px solid var(--ink); }
+  body.adm .adm-top h2 { font: 700 1.15rem/1.25 var(--font-body); letter-spacing: -.01em; }
+  body.adm .adm-top h2 .adm-sub { font-size: .82rem; }
+  body.adm .adm-desc { font-size: .82rem; margin-top: 2px; }
+
+  /* tombol: pil bergaris tinta (sekunder), aksen toko (utama) */
+  body.adm .chip { min-height: 30px; padding: 0 12px; font-size: .76rem; font-weight: 600; border-color: var(--line); background: var(--surface); }
+  body.adm .adm-top .chip, body.adm .dash-h .chip { min-height: 34px; padding: 0 16px; border-color: var(--ink); font-size: .8rem; }
+  body.adm .chip[aria-pressed="true"], body.adm .chip[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  body.adm .btn { min-height: 38px; padding: 0 18px; font-size: .86rem; }
+  body.adm .adm-top .btn { min-height: 34px; }
+
+  /* kartu: sudut 10px, garis tipis, tanpa bayangan */
+  body.adm .adm-card, body.adm .adm-row, body.adm .st-prod, body.adm .st-card, body.adm .adm-pay, body.adm .ord-report, body.adm .empty { border-radius: var(--r); box-shadow: none; border-color: var(--line); }
+
+  /* kartu statistik: penanda kotak kecil + label, angka besar berwarna, catatan kecil */
+  body.adm .st-card { padding: 16px; gap: 6px; }
+  body.adm .st-card span { display: flex; align-items: center; gap: 8px; text-transform: none; letter-spacing: 0; font-size: .8rem; font-weight: 500; color: var(--ink); }
+  body.adm .st-card span::before { content: ''; width: 8px; height: 8px; flex: none; background: var(--indigo); }
+  body.adm .st-card strong { font: 700 1.6rem/1.15 var(--font-head); color: var(--indigo); margin-top: 6px; }
+  body.adm .st-card.warn span::before { background: #c98a12; } body.adm .st-card.warn strong { color: #a36a00; }
+  body.adm .st-card.bad span::before { background: #a32a1f; } body.adm .st-card.bad strong { color: #a32a1f; }
+  body.adm .st-card small { font-size: .72rem; }
+
+  /* kotak sorotan (catatan ringkasan) berwarna redup */
+  body.adm .dash-note { padding: 12px 16px; background: var(--sk-tint); border: 1px solid var(--line); border-radius: var(--r); color: var(--ink); font-size: .82rem; }
+
+  /* label bagian: kapital kecil berjarak, seperti "DAFTAR KOMODITAS" */
+  body.adm .dash-h strong, body.adm .ord-rep-top strong { font: 700 .72rem var(--font-body); text-transform: uppercase; letter-spacing: .09em; }
+  body.adm .adm-sets .adm-pay legend, body.adm .adm-opt legend { font: 700 .72rem var(--font-body); text-transform: uppercase; letter-spacing: .09em; margin-bottom: 6px; }
+  body.adm .dash-rank { border-radius: 4px; background: var(--ink); color: #fff; width: 22px; height: 22px; }
+  body.adm .dash-bar i { background: var(--indigo); }
+
+  /* pencarian & isian: garis tipis, tinggi ringkas */
+  body.adm .adm-search, body.adm .st-sort { min-height: 34px; border-radius: 999px; font-size: .84rem; }
+  body.adm .pr-pill, body.adm .ord-st, body.adm .ord-pay, body.adm .dash-pill, body.adm .st-badge { border-radius: 4px; }
+
+  /* --- Sidebar & panel: hanya desktop --- */
+  .nav-g { display: none; }
+  @media (min-width: 900px) {
+    body.adm {
+      background-color: var(--paper);
+      background-image: linear-gradient(color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px),
+                        linear-gradient(90deg, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1px);
+      background-size: 54px 54px;
+    }
+    .adm-shell { grid-template-columns: 236px minmax(0, 1fr); }
+    body.adm .adm-side { gap: 0; padding: 24px 14px 16px; background: var(--paper); border-right: 1px solid var(--ink); overflow-y: auto; }
+    body.adm .adm-side > .adm-brand { padding: 4px 10px 18px; margin-bottom: 14px; border-bottom: 1px solid var(--ink); }
+    body.adm .adm-brand strong { font: 700 .98rem var(--font-body); }
+    body.adm .adm-brand small { font-size: .7rem; }
+    .nav-g { display: block; padding: 18px 10px 6px; color: var(--muted); font: 500 .66rem var(--font-body); letter-spacing: .1em; text-transform: uppercase; }
+    .nav-g b { color: var(--ink); font-weight: 700; }
+    .nav-g:first-child { padding-top: 4px; }
+    body.adm .adm-nav { gap: 2px; }
+    body.adm .nav-i, body.adm .nav-l { min-height: 34px; padding: 0 10px; gap: 10px; border-radius: 8px; color: var(--ink); font: 500 .86rem var(--font-body); }
+    body.adm .nav-i svg, body.adm .nav-l svg { width: 17px; height: 17px; stroke-width: 1.6; color: var(--muted); }
+    body.adm .nav-i[aria-pressed="true"] { background: var(--indigo); color: var(--indigo-ink); font-weight: 700; }
+    body.adm .nav-i[aria-pressed="true"] svg { color: currentColor; }
+    @media (hover: hover) { body.adm .nav-i:not([aria-pressed="true"]):hover, body.adm .nav-l:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); } }
+    body.adm .adm-side-foot { gap: 2px; padding-top: 14px; border-top: 1px solid var(--ink); }
+
+    /* isi halaman dalam satu panel putih */
+    body.adm .adm-wrap { width: auto; max-width: none; margin: 28px 24px 28px; padding: 26px 24px 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-height: calc(100dvh - 56px); }
+    body.adm .adm-save { background: linear-gradient(transparent, var(--surface) 45%); }
+  }
 </style>
