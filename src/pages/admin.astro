@@ -1552,40 +1552,113 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
       // ---------------------------------------------------------------- kategori
       function renderCats() {
-        $('#view').innerHTML = `
-          <div class="adm-top"><div><h2>Kategori</h2><p class="adm-desc">Kelompokkan produk agar mudah dicari di katalog.</p></div></div>
-          <form id="cadd" class="adm-form adm-card adm-inline">
-            <input name="name" placeholder="Nama kategori baru, mis. Kemeja" required>
-            <input name="sort_order" type="number" value="${state.cats.length + 1}" aria-label="Urutan" style="max-width:90px">
-            <button class="btn" type="submit">Tambah</button>
-          </form>
-          <div class="adm-list cat-list">${state.cats.map((c) => `
-            <div class="adm-row" data-id="${c.id}">
-              <div class="adm-main"><input class="c-name" value="${esc(c.name)}" aria-label="Nama"><span class="adm-sub">/${esc(c.slug)}</span></div>
-              <div class="adm-acts">
-                <input class="c-order" type="number" value="${c.sort_order}" aria-label="Urutan" style="max-width:80px">
-                <button class="chip" data-act="save">Simpan</button>
-                <button class="chip adm-danger" data-act="del">Hapus</button>
-              </div></div>`).join('') || '<p class="empty">Belum ada kategori.</p>'}</div>`;
-        $('#cadd').onsubmit = async (e) => {
-          e.preventDefault(); const f = new FormData(e.target);
-          const name = f.get('name').trim(); if (!name) return;
-          if (!slugify(name)) return toast('Nama kategori harus mengandung huruf atau angka.', true);
-          const { error } = await sb.from('categories').insert({ name, slug: slugify(name), sort_order: +f.get('sort_order') || 0 });
-          if (error) return toast(errMsg(error), true);
-          toast('Kategori ditambah'); await loadAll(); renderCats();
+        const P = state.products, C = state.cats;
+        const ids = new Set(C.map((c) => c.id));
+        const per = new Map(C.map((c) => [c.id, { n: 0, pub: 0 }]));
+        P.forEach((x) => { const k = per.get(x.category_id); if (k) { k.n++; if (x.is_published) k.pub++; } });
+        const tanpa = P.filter((x) => !x.category_id || !ids.has(x.category_id)).length;
+        const kosong = C.filter((c) => !per.get(c.id).n).length;
+        const maxN = Math.max(1, ...[...per.values()].map((k) => k.n));
+        const ico = {
+          up: '<path d="M12 18V6M7 11l5-5 5 5"/>',
+          down: '<path d="M12 6v12M7 13l5 5 5-5"/>',
+          del: '<path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/>',
         };
-        $('.adm-list').onclick = async (e) => {
-          const b = e.target.closest('[data-act]'); if (!b) return;
-          const row = b.closest('.adm-row'), id = row.dataset.id;
-          if (b.dataset.act === 'save') {
-            const { error } = await sb.from('categories').update({ name: $('.c-name', row).value.trim(), sort_order: +$('.c-order', row).value || 0 }).eq('id', id);
+        const svg = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ico[k]}</svg>`;
+        $('#view').innerHTML = `
+          <div class="adm-top"><div><h2>Kategori <span class="adm-sub">(${C.length})</span></h2><p class="adm-desc">Kelompokkan produk agar mudah dicari di katalog. Urutan di sini sama dengan urutan di katalog.</p></div></div>
+          <div class="st-stats">
+            <div class="st-card"><span>Kategori</span><strong>${C.length}</strong><small>${C.length - kosong} berisi produk</small></div>
+            <div class="st-card"><span>Produk berkategori</span><strong>${P.length - tanpa}</strong><small>dari ${P.length} produk</small></div>
+            <div class="st-card ${tanpa ? 'warn' : ''}"><span>Tanpa kategori</span><strong>${tanpa}</strong><small>${tanpa ? 'Tidak muncul di filter kategori' : 'Semua produk sudah dikelompokkan'}</small></div>
+            <div class="st-card ${kosong ? 'warn' : ''}"><span>Kategori kosong</span><strong>${kosong}</strong><small>${kosong ? 'Belum ada produk di dalamnya' : 'Semua kategori terisi'}</small></div>
+          </div>
+          <form id="cadd" class="adm-form adm-card cat-add">
+            <label class="cat-lbl" for="cName">Tambah kategori</label>
+            <div class="cat-add-row">
+              <input id="cName" name="name" placeholder="Nama kategori, mis. Kemeja" maxlength="60" autocomplete="off" required>
+              <button class="btn" type="submit">Tambah</button>
+            </div>
+            <p class="adm-sub cat-hint" id="cSlug">Alamat di katalog dibuat otomatis dari nama.</p>
+          </form>
+          <div class="cat-h"><strong>Daftar kategori</strong><span class="adm-sub">Pakai panah untuk mengubah urutan</span></div>
+          ${C.length ? `<ol class="cat-list" id="catList">${C.map((c, i) => { const k = per.get(c.id); return `
+            <li class="cat" data-id="${c.id}">
+              <span class="cat-no">${String(i + 1).padStart(2, '0')}</span>
+              <div class="cat-main">
+                <input class="c-name" value="${esc(c.name)}" data-orig="${esc(c.name)}" maxlength="60" aria-label="Nama kategori ${esc(c.name)}">
+                <span class="cat-meta"><code>/${esc(c.slug)}</code><span>${k.n ? `${k.n} produk · ${k.pub} tayang` : 'Belum ada produk'}</span></span>
+                <span class="dash-bar" aria-hidden="true"><i style="width:${k.n ? Math.max(4, Math.round(k.n / maxN * 100)) : 0}%"></i></span>
+              </div>
+              <div class="cat-acts">
+                <button type="button" class="chip cat-save" data-act="save" hidden>Simpan</button>
+                <button type="button" class="cat-ib" data-act="up" aria-label="Naikkan ${esc(c.name)}" ${i === 0 ? 'disabled' : ''}>${svg('up')}</button>
+                <button type="button" class="cat-ib" data-act="down" aria-label="Turunkan ${esc(c.name)}" ${i === C.length - 1 ? 'disabled' : ''}>${svg('down')}</button>
+                <button type="button" class="cat-ib cat-del" data-act="del" aria-label="Hapus ${esc(c.name)}">${svg('del')}</button>
+              </div>
+            </li>`; }).join('')}</ol>` : '<p class="empty">Belum ada kategori. Tambahkan yang pertama di atas.</p>'}`;
+
+        // Pratinjau alamat kategori saat mengetik
+        const nameIn = $('#cName'), hint = $('#cSlug');
+        nameIn.oninput = () => { const sl = slugify(nameIn.value); hint.innerHTML = sl ? `Alamat di katalog: <code>/${esc(sl)}</code>` : 'Alamat di katalog dibuat otomatis dari nama.'; };
+        $('#cadd').onsubmit = async (e) => {
+          e.preventDefault();
+          const name = nameIn.value.trim(); if (!name) return;
+          if (!slugify(name)) return toast('Nama kategori harus mengandung huruf atau angka.', true);
+          if (C.some((c) => c.slug === slugify(name))) return toast('Kategori dengan nama itu sudah ada.', true);
+          const next = C.reduce((m, c) => Math.max(m, c.sort_order || 0), 0) + 1;   // selalu di urutan paling bawah
+          const { error } = await sb.from('categories').insert({ name, slug: slugify(name), sort_order: next });
+          if (error) return toast(errMsg(error), true);
+          state.dirty = false; toast('Kategori ditambah'); await loadAll(); renderCats();
+        };
+
+        const list = $('#catList'); if (!list) return;
+        const syncDirty = () => { state.dirty = $$('.cat.is-dirty', list).length > 0; };
+        list.oninput = (e) => {
+          const inp = e.target.closest('.c-name'); if (!inp) return;
+          const row = inp.closest('.cat'), changed = inp.value.trim() !== inp.dataset.orig;
+          row.classList.toggle('is-dirty', changed); $('.cat-save', row).hidden = !changed; syncDirty();
+        };
+        list.onkeydown = (e) => {
+          const inp = e.target.closest('.c-name'); if (!inp) return;
+          if (e.key === 'Enter') { e.preventDefault(); $('.cat-save', inp.closest('.cat')).click(); }
+          if (e.key === 'Escape') { inp.value = inp.dataset.orig; inp.dispatchEvent(new Event('input', { bubbles: true })); }
+        };
+        const busy = (on) => list.classList.toggle('cat-wait', on);
+        list.onclick = async (e) => {
+          const b = e.target.closest('[data-act]'); if (!b || b.disabled) return;
+          const row = b.closest('.cat'), id = row.dataset.id, act = b.dataset.act, c = C.find((x) => x.id === id);
+          if (act === 'save') {
+            const name = $('.c-name', row).value.trim();
+            if (!name) return toast('Nama kategori tidak boleh kosong.', true);
+            busy(true);
+            // Alamat (slug) sengaja tidak diubah supaya tautan katalog yang sudah dibagikan tetap jalan
+            const { error } = await sb.from('categories').update({ name }).eq('id', id);
+            busy(false);
             if (error) return toast(errMsg(error), true);
-            toast('Tersimpan'); await loadAll(); renderCats();
-          } else if (confirm('Hapus kategori ini? Produk di dalamnya tidak ikut terhapus, hanya jadi tanpa kategori.')) {
+            row.classList.remove('is-dirty'); syncDirty(); toast('Tersimpan'); await loadAll(); renderCats();
+          } else if (act === 'up' || act === 'down') {
+            if (state.dirty && !confirm('Ada nama kategori yang belum disimpan. Lanjut ubah urutan dan buang perubahan itu?')) return;
+            const arr = C.slice(), i = arr.indexOf(c), j = act === 'up' ? i - 1 : i + 1;
+            if (j < 0 || j >= arr.length) return;
+            [arr[i], arr[j]] = [arr[j], arr[i]];
+            // Urutan ditulis ulang 1, 2, 3… hanya untuk baris yang nilainya berubah
+            const ups = arr.map((x, k) => x.sort_order === k + 1 ? null : sb.from('categories').update({ sort_order: k + 1 }).eq('id', x.id)).filter(Boolean);
+            busy(true);
+            const res = await Promise.all(ups);
+            busy(false);
+            const err = res.find((r) => r.error)?.error;
+            if (err) toast(errMsg(err), true);
+            state.dirty = false; await loadAll(); renderCats();
+            $(`.cat[data-id="${id}"] [data-act="${act}"]:not([disabled])`)?.focus();
+          } else if (act === 'del') {
+            const n = per.get(id).n;
+            if (!confirm(`Hapus kategori “${c.name}”?${n ? ` ${n} produk di dalamnya tidak ikut terhapus, hanya jadi tanpa kategori.` : ''}`)) return;
+            busy(true);
             const { error } = await sb.from('categories').delete().eq('id', id);
+            busy(false);
             if (error) return toast(errMsg(error), true);
-            toast('Kategori dihapus'); await loadAll(); renderCats();
+            state.dirty = false; toast('Kategori dihapus'); await loadAll(); renderCats();
           }
         };
       }
@@ -2528,4 +2601,38 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     body.adm .adm-wrap { width: auto; max-width: none; margin: 28px 24px 28px; padding: 26px 24px 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; min-height: calc(100dvh - 56px); }
     body.adm .adm-save { background: linear-gradient(transparent, var(--surface) 45%); }
   }
+
+  /* ===== Kategori (gaya sinarkeu) ===== */
+  body.adm .cat-add { display: grid; gap: 8px; margin-bottom: 20px; }
+  body.adm .cat-lbl, body.adm .cat-h strong { font: 700 .72rem var(--font-body); text-transform: uppercase; letter-spacing: .09em; color: var(--ink); }
+  body.adm .cat-add-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+  body.adm .cat-hint { margin: 0; font-size: .76rem; }
+  body.adm .cat-hint code, body.adm .cat-meta code { font: 500 .74rem var(--font-mono); color: var(--indigo); }
+  body.adm .cat-h { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; }
+  body.adm .cat-h .adm-sub { font-size: .76rem; }
+  body.adm .cat-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: 1fr; transition: opacity .15s; }
+  @media (min-width: 720px) { body.adm .cat-list { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); } }
+  body.adm .cat-list.cat-wait { opacity: .55; pointer-events: none; }
+  body.adm .cat { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); transition: border-color .18s; }
+  body.adm .cat.is-dirty { border-color: var(--indigo); }
+  body.adm .cat-no { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 6px; background: var(--sk-tint); font: 500 .8rem var(--font-mono); color: var(--muted); }
+  body.adm .cat-main { display: grid; gap: 4px; min-width: 0; }
+  body.adm .cat .c-name { width: 100%; min-height: 32px; margin-left: -8px; padding: 0 8px; border: 1px solid transparent; border-radius: 6px; background: transparent; color: var(--ink); font: 600 .95rem var(--font-body); text-overflow: ellipsis; transition: border-color .18s, background-color .18s; }
+  @media (hover: hover) { body.adm .cat .c-name:hover { border-color: var(--line); } }
+  body.adm .cat .c-name:focus { outline: none; border-color: var(--indigo); background: #fff; box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); }
+  body.adm .cat-meta { display: flex; flex-wrap: wrap; gap: 2px 10px; font-size: .74rem; color: var(--muted); }
+  body.adm .cat .dash-bar { height: 4px; margin-top: 2px; }
+  body.adm .cat-acts { display: flex; align-items: center; gap: 6px; }
+  body.adm .cat-ib { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); cursor: pointer; transition: border-color .18s, background-color .18s, color .18s; }
+  body.adm .cat-ib svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  body.adm .cat-ib:disabled { opacity: .3; cursor: default; }
+  @media (hover: hover) { body.adm .cat-ib:not(:disabled):hover { border-color: var(--ink); } body.adm .cat-del:hover { border-color: #a32a1f !important; background: #fdf1ef; color: #a32a1f; } }
+  body.adm .cat-save { background: var(--indigo); border-color: var(--indigo); color: var(--indigo-ink); }
+  @media (max-width: 559px) {
+    body.adm .cat { grid-template-columns: 30px minmax(0, 1fr); padding: 12px; gap: 8px 10px; }
+    body.adm .cat-no { width: 30px; height: 30px; }
+    body.adm .cat-acts { grid-column: 2; justify-content: flex-end; }
+    body.adm .cat-save { margin-right: auto; }
+  }
+  @media (pointer: coarse) { body.adm .cat-ib { width: 40px; height: 40px; } body.adm .cat .c-name { min-height: 40px; font-size: 16px; } }
 </style>
