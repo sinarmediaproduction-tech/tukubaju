@@ -87,7 +87,9 @@ docs/                         PRD dan rancangan arsitektur
 
 ### Cache dan performa
 - Halaman publik (`/`, `/katalog`, `/produk/*`, `/sitemap.xml`) di-cache di edge oleh `middleware.ts` (hanya di domain sendiri, bukan `*.workers.dev`). Kunci cache dirapikan supaya parameter pelacak tidak membuat entri baru.
-- Setelah admin menyimpan, panel memanggil `POST /api/purge` (menaikkan versi cache dan membersihkan cache pengaturan). `getSettings()` juga di-cache 3 menit di memori Worker.
+- **Cache API Cloudflare terpisah per data center**, jadi `/api/purge` saja hanya membersihkan satu lokasi. Kunci cache karena itu memuat **versi katalog dari database** (`catalog_meta.version`, dinaikkan trigger `catalog_version_bump` pada `products`, `product_variants`, `product_images`, `categories`, `store_settings`; migrasi `2026-12-15_catalog_version.sql`). Versi dibaca lewat `getCatalogVersion()` (di `src/lib/supabase.ts`, di-cache 10 detik per instance Worker, tahan gagal/lambat). Kalau menambah tabel yang memengaruhi halaman publik, pasang trigger yang sama.
+- `getSettings()` di-cache maks 3 menit di memori Worker, dan otomatis dibuang begitu versi katalog berubah. Panel admin tetap memanggil `POST /api/purge` setelah menyimpan (menambah pembersihan lokal; tidak lagi satu-satunya mekanisme).
+- Data berubah tapi halaman lama masih muncul: periksa header `x-cache` dan `cf-ray` di DevTools, dan pastikan migrasi versi katalog sudah dijalankan (kunci cache berakhiran `_v=x-...` berarti belum).
 - Hemat kuota Supabase: tidak ada `prefetchAll`; foto dari Supabase Storage (`imageService: 'passthrough'`), kartu katalog memakai thumbnail `thumbs/<path>`.
 - Foto produk diunggah admin sudah dikecilkan dan diubah ke WebP di browser, lalu dibuatkan thumbnail 480px.
 

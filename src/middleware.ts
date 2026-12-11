@@ -1,9 +1,11 @@
 import { defineMiddleware } from 'astro:middleware';
 import { getCacheVersion } from './lib/cachever';
+import { getCatalogVersion } from './lib/supabase';
 
 // Cache halaman publik di edge Cloudflare (Cache API) supaya pengunjung berikutnya
 // tidak memicu query ke Supabase lagi. Header Cache-Control "s-maxage" dari tiap halaman
-// menentukan lamanya. Catatan: Cache API hanya aktif di domain sendiri (bukan *.workers.dev);
+// menentukan lamanya, sedangkan versi di kunci cache (lihat bawah) membuat halaman lama
+// langsung tidak terpakai begitu data berubah. Catatan: Cache API hanya aktif di domain sendiri (bukan *.workers.dev);
 // di workers.dev kode ini aman, hanya tidak ada efek cache.
 const CACHEABLE = [/^\/$/, /^\/katalog\/?$/, /^\/produk\/[^/]+\/?$/, /^\/sitemap\.xml$/];
 
@@ -43,8 +45,12 @@ export const onRequest = defineMiddleware(async (ctx, next) => {
 
   const key = cacheKeyUrl(url);
   if (!key) return next();
-  // Versi cache: dinaikkan oleh /api/purge saat admin menyimpan perubahan
-  key.searchParams.set('_v', await getCacheVersion(cache, url.origin));
+  // Versi cache = versi katalog di database (sama di semua lokasi edge; naik otomatis lewat trigger
+  // saat produk/varian/foto/kategori/pengaturan berubah) + versi lokal dari /api/purge.
+  // Cache API terpisah per data center, jadi versi lokal saja tidak cukup: lokasi lain tetap
+  // menyajikan halaman lama. "x" = migrasi catalog_version belum dijalankan.
+  const [dbVer, localVer] = await Promise.all([getCatalogVersion(), getCacheVersion(cache, url.origin)]);
+  key.searchParams.set('_v', `${dbVer ?? 'x'}-${localVer}`);
   const keyReq = new Request(key.toString(), { method: 'GET' });
 
   const hit = await cache.match(keyReq);

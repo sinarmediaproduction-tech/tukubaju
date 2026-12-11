@@ -103,19 +103,52 @@ export const normalizeWa = (n: string) => {
 // Pengaturan toko jarang berubah. Simpan sebentar di memori Worker supaya tiap halaman
 // tidak menunggu satu round trip ke Supabase lagi (perubahan di admin tampil <= 3 menit).
 const SETTINGS_TTL = 180_000;
-let settingsCache: { at: number; value: Settings } | null = null;
+let settingsCache: { at: number; ver: string | null; value: Settings } | null = null;
 let settingsInflight: Promise<Settings> | null = null;
+
+// Versi katalog dari database (tabel catalog_meta, dinaikkan trigger setiap data publik berubah).
+// Dipakai sebagai bagian kunci cache halaman supaya SEMUA lokasi edge ikut kedaluwarsa bersamaan.
+// Dibaca paling sering tiap 10 detik per instance Worker. null = migrasi
+// 2026-12-15_catalog_version.sql belum dijalankan (cache lama tetap dipakai, situs tidak rusak).
+const VERSION_TTL = 10_000;
+const VERSION_TIMEOUT = 1_500;
+let verCache: { at: number; value: string | null } | null = null;
+let verInflight: Promise<string | null> | null = null;
+
+async function fetchCatalogVersion(): Promise<string | null> {
+  try {
+    const { data, error } = await supabase.from('catalog_meta').select('version').eq('id', 1).single();
+    if (error || data?.version == null) return null;
+    return String(data.version);
+  } catch {
+    return null;
+  }
+}
+
+export async function getCatalogVersion(): Promise<string | null> {
+  if (!supabaseConfigured) return null;
+  if (verCache && Date.now() - verCache.at < VERSION_TTL) return verCache.value;
+  const last = verCache?.value ?? null; // Supabase lambat/gagal: pakai angka terakhir yang diketahui
+  verInflight ??= fetchCatalogVersion()
+    .then((v) => { verCache = { at: Date.now(), value: v ?? last }; return verCache.value; })
+    .finally(() => { verInflight = null; });
+  let timer: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<string | null>((resolve) => { timer = setTimeout(() => resolve(last), VERSION_TIMEOUT); });
+  try { return await Promise.race([verInflight, timeout]); } finally { clearTimeout(timer!); }
+}
 
 /** Dipanggil setelah admin menyimpan, supaya pengaturan baru langsung terbaca (di instance Worker ini) */
 export const clearSettingsCache = () => { settingsCache = null; };
 
-export function getSettings(): Promise<Settings> {
-  if (settingsCache && Date.now() - settingsCache.at < SETTINGS_TTL) return Promise.resolve(settingsCache.value);
-  settingsInflight ??= loadSettings().finally(() => { settingsInflight = null; });
+export async function getSettings(): Promise<Settings> {
+  // Ikut versi katalog: begitu admin menyimpan, semua instance Worker membaca pengaturan baru
+  const ver = await getCatalogVersion();
+  if (settingsCache && settingsCache.ver === ver && Date.now() - settingsCache.at < SETTINGS_TTL) return settingsCache.value;
+  settingsInflight ??= loadSettings(ver).finally(() => { settingsInflight = null; });
   return settingsInflight;
 }
 
-async function loadSettings(): Promise<Settings> {
+async function loadSettings(ver: string | null): Promise<Settings> {
   const { data } = await supabase.from('store_settings').select('*').eq('id', 1).single();
   if (data) {
     // Kolom pembayaran baru bisa belum ada kalau migrasi 2026-12-12_payment.sql belum dijalankan
@@ -132,7 +165,7 @@ async function loadSettings(): Promise<Settings> {
       hero_slides: cleanHero(data.hero_slides),
       hero_interval: Math.min(15, Math.max(3, Number(data.hero_interval) || 5)),
     } as Settings;
-    settingsCache = { at: Date.now(), value };
+    settingsCache = { at: Date.now(), ver, value };
     return value;
   }
   if (settingsCache) return settingsCache.value; // Supabase sempat gagal: pakai data terakhir

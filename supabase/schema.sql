@@ -448,3 +448,45 @@ alter table public.order_items add column if not exists cost_price integer check
 -- ---------------------------------------------------------------------
 grant select, update, delete on public.orders, public.order_items to authenticated;
 grant select, insert, update, delete on public.product_costs to authenticated;
+
+-- ---------------------------------------------------------------------
+-- 12. VERSI KATALOG untuk cache halaman (lihat migrations/2026-12-15_catalog_version.sql)
+--     Naik otomatis saat produk/varian/foto/kategori/pengaturan berubah.
+-- ---------------------------------------------------------------------
+create table if not exists public.catalog_meta (
+  id      int primary key check (id = 1),
+  version bigint not null default 1
+);
+insert into public.catalog_meta (id, version) values (1, 1) on conflict (id) do nothing;
+
+-- Publik hanya boleh membaca angkanya; yang menaikkan hanya trigger di bawah.
+alter table public.catalog_meta enable row level security;
+revoke all on public.catalog_meta from anon, authenticated;
+grant select on public.catalog_meta to anon, authenticated;
+drop policy if exists catalog_meta_read on public.catalog_meta;
+create policy catalog_meta_read on public.catalog_meta
+  for select to anon, authenticated using (true);
+
+create or replace function public.bump_catalog_version()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+begin
+  update public.catalog_meta set version = version + 1 where id = 1;
+  return null;
+end $$;
+revoke all on function public.bump_catalog_version() from public, anon, authenticated;
+
+-- Satu kenaikan per perintah (bukan per baris), jadi simpan banyak varian sekaligus tetap murah.
+do $$
+declare t text;
+begin
+  foreach t in array array['products', 'product_variants', 'product_images', 'categories', 'store_settings'] loop
+    execute format('drop trigger if exists catalog_version_bump on public.%I', t);
+    execute format(
+      'create trigger catalog_version_bump after insert or update or delete on public.%I
+         for each statement execute function public.bump_catalog_version()', t);
+  end loop;
+end $$;
