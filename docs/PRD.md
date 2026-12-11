@@ -53,7 +53,7 @@ TukuBaju memungkinkan pembeli menjelajahi koleksi baju, memilih warna dan ukuran
 | B-03 | Filter dan kartu produk hanya menampilkan ukuran yang masih ada stok | Ada |
 | B-04 | Detail produk: galeri foto, pilih warna dan ukuran, stok per varian, harga (termasuk harga per varian), diskon | Ada |
 | B-05 | Pesan langsung dari halaman produk lewat WhatsApp dengan template pesan dari `store_settings.wa_message_template` (diubah lewat database; belum ada isian di panel admin) | Ada |
-| B-06 | Tombol "Status WA" untuk membagikan foto produk ke Status WhatsApp | Ada |
+| B-06 | Tombol "Share" untuk membagikan foto produk ke Status WhatsApp | Ada |
 | B-07 | Keranjang di perangkat pembeli: maks 15 baris, maks 20 per baris; harga, stok, dan foto selalu terbaru dari server | Ada |
 | B-08 | Isian alamat pengiriman wajib sebelum memesan; alamat terakhir diingat di perangkat | Ada |
 | B-09 | Pilihan metode bayar (COD / transfer bank) sesuai pengaturan toko; rekening dan catatan pembayaran ditampilkan | Ada |

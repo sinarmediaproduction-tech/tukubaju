@@ -127,7 +127,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
     </script>
     <script is:inline>
       // Perlindungan foto (penghalang ringan): menu klik kanan / tahan lama di foto, dan seret-lepas foto, dimatikan.
-      // Foto tetap bisa tampil dan dibagikan lewat tombol "Status WA" milik toko.
+      // Foto tetap bisa tampil dan dibagikan lewat tombol "Share" milik toko.
       (() => {
         if (window.__imgGuard) return;
         window.__imgGuard = true;

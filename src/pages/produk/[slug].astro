@@ -61,6 +61,7 @@ const config = {
   template: s.wa_message_template,
   minPrice, minWas,
   name: p.name,
+  store: s.store_name,
   slug: p.slug,
   // Tanpa parameter pelacak (?fbclid=…): tautan ini dibagikan pembeli dan ikut tersimpan di cache halaman
   link: Astro.url.origin + Astro.url.pathname.replace(/\/+$/, ''),
@@ -76,8 +77,8 @@ const config = {
         <button type="button" class="chip" id="copyBtn">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2" /><path d="M5 15V6a2 2 0 0 1 2-2h9" /></svg><span>Salin link</span>
         </button>
-        <button type="button" class="chip chip-wa" id="shareBtn" aria-label="Bagikan foto produk ke Status WhatsApp">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg><span>Status WA</span>
+        <button type="button" class="chip chip-wa" id="shareBtn" aria-label="Bagikan produk (cocok untuk Status WhatsApp)">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="2.5" /><circle cx="18" cy="6" r="2.5" /><circle cx="18" cy="18" r="2.5" /><path d="m8.2 10.8 7.6-3.6M8.2 13.2l7.6 3.6" /></svg><span>Share</span>
         </button>
       </div>
     </div>
@@ -277,16 +278,23 @@ const config = {
       }));
       sizeBtns.forEach((b) => b.addEventListener('click', () => { state.size = b.dataset.size; render(); }));
       $$('.thumb').forEach((t) => t.addEventListener('click', () => showImage(+t.dataset.i)));
-      // Bagikan ke Status WhatsApp: kirim FOTO yang sedang tampil + teks lewat menu bagikan HP,
-      // lalu pilih "Status Saya" di WhatsApp. (Web tidak bisa langsung posting ke Status.)
+      // Share ala marketplace: kirim KARTU GAMBAR vertikal 9:16 (foto + nama + harga) beserta teks & link
+      // lewat menu bagikan HP. Pilih "Status Saya" di WhatsApp, kartunya langsung pas layar status.
+      // (Web tidak bisa langsung posting ke Status, jadi lewat menu bagikan.)
       const flash = (btn, t) => { const l = btn.querySelector('span'), old = l.textContent; l.textContent = t; setTimeout(() => (l.textContent = old), 1800); };
       const shareBtn = $('#shareBtn');
       const inStock = cfg.variants.filter((v) => v.stock > 0);
       const uniq = (a) => [...new Set(a)];
-      const shareText = () => {
+      const shareInfo = () => {
         const sel = state.color && state.size ? find(state.color, state.size) : null;
-        const price = fmt(sel && sel.stock > 0 ? sel.price : cfg.minPrice);
-        const lines = [cfg.name, (sel ? '' : 'Mulai ') + price];
+        const ok = sel && sel.stock > 0;
+        const price = ok ? sel.price : cfg.minPrice;
+        const was = ok ? sel.was : cfg.minWas;
+        return { price, was: was > price ? was : 0, from: !ok };
+      };
+      const shareText = () => {
+        const { price, was, from } = shareInfo();
+        const lines = [cfg.name, (from ? 'Mulai ' : '') + fmt(price) + (was ? '  ~' + fmt(was) + '~' : '')];
         const sz = uniq(inStock.filter((v) => !state.color || v.color === state.color).map((v) => v.size));
         const col = uniq(inStock.map((v) => v.color));
         if (sz.length) lines.push('Ukuran: ' + sz.join(', '));
@@ -318,12 +326,75 @@ const config = {
         }
         return files.get(i);
       }
-      // Siapkan foto lebih dulu supaya menu bagikan langsung terbuka saat ditekan
+      // Kartu Status 1080x1920: latar foto diburamkan, foto produk di tengah, nama & harga di bawah
+      const cards = new Map();
+      async function buildCard(i) {
+        const { price, was, from } = shareInfo();
+        const key = [i, price, was, from].join('|');
+        if (!cards.has(key)) {
+          cards.set(key, (async () => {
+            const photo = await loadFile(i);
+            const bmp = await createImageBitmap(photo);
+            const W = 1080, H = 1920, FONT = "'Bricolage Grotesque','Segoe UI',system-ui,sans-serif";
+            const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+            const c = cv.getContext('2d');
+            const cover = (img, x, y, w, h) => { const k = Math.max(w / img.width, h / img.height), dw = img.width * k, dh = img.height * k; c.drawImage(img, x + (w - dw) / 2, y + (h - dh) / 2, dw, dh); };
+            const rr = (x, y, w, h, r) => { c.beginPath(); c.roundRect ? c.roundRect(x, y, w, h, r) : c.rect(x, y, w, h); };
+            // Latar: perkecil lalu perbesar = efek blur yang jalan di semua browser
+            const tiny = document.createElement('canvas'); tiny.width = 24; tiny.height = 43;
+            tiny.getContext('2d').drawImage(bmp, 0, 0, 24, 43);
+            c.imageSmoothingQuality = 'high'; c.drawImage(tiny, 0, 0, W, H);
+            c.fillStyle = 'rgba(20,26,44,.55)'; c.fillRect(0, 0, W, H);
+            // Nama toko
+            c.textBaseline = 'alphabetic'; c.textAlign = 'center'; c.fillStyle = '#fff';
+            c.font = `700 44px ${FONT}`; c.fillText(cfg.store, W / 2, 112);
+            // Foto produk (kartu 3:4 dengan sudut membulat)
+            const px = 70, py = 160, pw = 940, ph = 1130;
+            c.save(); c.shadowColor = 'rgba(0,0,0,.45)'; c.shadowBlur = 50; c.shadowOffsetY = 18;
+            c.fillStyle = '#fff'; rr(px, py, pw, ph, 44); c.fill(); c.restore();
+            c.save(); rr(px, py, pw, ph, 44); c.clip(); cover(bmp, px, py, pw, ph); c.restore();
+            // Diskon
+            if (was) {
+              const pct = Math.round((1 - price / was) * 100);
+              if (pct > 0) {
+                c.fillStyle = '#d93a3a'; rr(px + 28, py + 28, 190, 84, 24); c.fill();
+                c.fillStyle = '#fff'; c.textAlign = 'center'; c.font = `800 46px ${FONT}`; c.fillText(`-${pct}%`, px + 28 + 95, py + 28 + 59);
+              }
+            }
+            // Nama produk (maks. 2 baris)
+            c.textAlign = 'left'; c.fillStyle = '#fff'; c.font = `700 62px ${FONT}`;
+            const words = cfg.name.split(/\s+/), rows = []; let row = '';
+            for (const w of words) { const t = row ? row + ' ' + w : w; if (c.measureText(t).width > pw && row) { rows.push(row); row = w; } else row = t; }
+            rows.push(row);
+            if (rows.length > 2) { rows.length = 2; let t = rows[1]; while (t && c.measureText(t + '…').width > pw) t = t.slice(0, -1); rows[1] = t.trimEnd() + '…'; }
+            let y = py + ph + 100;
+            rows.forEach((t) => { c.fillText(t, px, y); y += 74; });
+            // Harga
+            y += 14; c.fillStyle = '#ffd966'; c.font = `800 96px ${FONT}`;
+            const label = (from ? 'Mulai ' : '') + fmt(price);
+            c.fillText(label, px, y);
+            if (was) {
+              const x = px + c.measureText(label).width + 28;
+              c.fillStyle = 'rgba(255,255,255,.7)'; c.font = `500 46px ${FONT}`;
+              const t = fmt(was), tw = c.measureText(t).width;
+              c.fillText(t, x, y); c.fillRect(x, y - 16, tw, 4);
+            }
+            // Ajakan
+            c.fillStyle = 'rgba(255,255,255,.85)'; c.font = `500 38px ${FONT}`;
+            c.fillText('Pilih ukuran & warna, pesan lewat link ↓', px, 1840);
+            const blob = await new Promise((ok, no) => cv.toBlob((b) => (b ? ok(b) : no()), 'image/jpeg', 0.9));
+            const slug = cfg.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'produk';
+            return new File([blob], `status-${slug}.jpg`, { type: 'image/jpeg' });
+          })().catch((e) => { cards.delete(key); throw e; }));
+        }
+        return cards.get(key);
+      }
+      // Siapkan foto & kartu lebih dulu supaya menu bagikan langsung terbuka saat ditekan
       let warmTimer;
       function warmShare() {
         if (!navigator.canShare) return;
         clearTimeout(warmTimer);
-        warmTimer = setTimeout(() => loadFile(cur).catch(() => {}), 400);
+        warmTimer = setTimeout(() => buildCard(cur).catch(() => {}), 400);
       }
       warmShare();
       shareBtn.addEventListener('click', async () => {
@@ -332,7 +403,9 @@ const config = {
         const text = shareText();
         try {
           let file = null;
-          try { file = await loadFile(cur); } catch (e) { /* lanjut tanpa foto */ }
+          try { file = await buildCard(cur); } catch (e) {
+            try { file = await loadFile(cur); } catch (e2) { /* lanjut tanpa foto */ }
+          }
           if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
             try { await navigator.share({ files: [file], text, title: cfg.name }); }
             catch (e) { if (e && e.name !== 'AbortError') throw e; }

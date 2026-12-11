@@ -37,7 +37,7 @@ Variabel `PUBLIC_SUPABASE_URL` dan `PUBLIC_SUPABASE_ANON_KEY` harus diisi untuk 
 src/layouts/Base.astro        kerangka halaman, meta/OG, header, footer, tab bar, skrip keranjang & pesanan
 src/pages/index.astro         beranda (teks hero berganti, kategori, koleksi pilihan)
 src/pages/katalog.astro       daftar produk: filter kategori & ukuran, cari, urut harga, halaman
-src/pages/produk/[slug].astro detail produk, galeri, pilih warna/ukuran, WhatsApp, "Status WA"
+src/pages/produk/[slug].astro detail produk, galeri, pilih warna/ukuran, WhatsApp, "Share"
 src/pages/keranjang.astro     keranjang, alamat, metode bayar, kirim pesan WhatsApp
 src/pages/keranjang-data.ts   GET harga/stok/foto terbaru untuk isi keranjang
 src/pages/pesan.ts            POST: catat pesanan (RPC create_order)
