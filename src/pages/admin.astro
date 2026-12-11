@@ -307,6 +307,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       function go(tab) {
         if (!bolehTinggalkan()) return;
         state.dirty = false;
+        state.onLeave?.(); state.onLeave = null;   // mis. warna aksen pratinjau di Pengaturan dikembalikan
         const changed = tab !== state.tab || !!ed || !$('#view').firstElementChild;
         if (ed) { ed.images.forEach((im) => im.url?.startsWith('blob:') && URL.revokeObjectURL(im.url)); ed = null; }
         state.tab = tab;
@@ -1678,94 +1679,153 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const { data: s, error } = await sb.from('store_settings').select('*').eq('id', 1).single();
         if (state.tab !== 'pengaturan') return; // sudah pindah tab selagi memuat
         if (error) { $('#view').innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
+        const SECS = [['set-profil', 'Profil toko'], ['set-tampilan', 'Tampilan'], ['set-beranda', 'Teks beranda'], ['set-bayar', 'Pembayaran'], ['set-rawat', 'Perawatan']];
+        const head = (i, t, d) => `<header class="set-h"><span class="set-no">${String(i).padStart(2, '0')} /</span><div><h3>${t}</h3><p class="adm-sub">${d}</p></div></header>`;
         $('#view').innerHTML = `
-          <div class="adm-top"><div><h2>Pengaturan toko</h2><p class="adm-desc">Identitas toko, teks beranda, dan metode pembayaran di checkout.</p></div></div>
-          <form id="sf" class="adm-form adm-sets">
-            <fieldset class="adm-pay">
-              <legend>Profil toko</legend>
-              <label>Nama toko<input name="store_name" value="${esc(s.store_name)}" required></label>
-              <label>Nomor WhatsApp admin<input name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"></label>
-              <p class="adm-sub">Pesanan dari keranjang dikirim ke nomor ini. Isi pesannya disusun otomatis dari keranjang, alamat, dan metode pembayaran pembeli.</p>
-              <label>Link Instagram (opsional)<input name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></label>
-              ${'store_address' in s ? '' : '<p class="adm-err">Kolom alamat toko belum ada di database. Jalankan supabase/migrations/2026-12-14_store_address.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
-              <label>Alamat toko (tampil di footer, opsional)<textarea name="store_address" rows="3" maxlength="200" placeholder="Mis. Jl. Merdeka No. 10, Magetan, Jawa Timur">${esc(s.store_address || '')}</textarea></label>
-            </fieldset>
+          <div class="adm-top"><div><h2>Pengaturan toko</h2><p class="adm-desc">Identitas toko, tampilan, teks beranda, dan metode pembayaran di checkout.</p></div></div>
+          <div class="set-layout">
+            <nav class="set-nav" aria-label="Bagian pengaturan">${SECS.map(([id, t], i) => `<button type="button" class="set-nav-i" data-to="${id}"><span>${String(i + 1).padStart(2, '0')}</span>${t}</button>`).join('')}</nav>
+            <div class="set-main">
+            <form id="sf" class="adm-form set-form" novalidate>
+              <section class="set-card" id="set-profil">
+                ${head(1, 'Profil toko', 'Nama, kontak, dan alamat yang dilihat pembeli.')}
+                
+                <div class="set-row"><div class="set-k"><label for="sName">Nama toko</label><p>Tampil di header, judul halaman, dan nota.</p></div><div class="set-v"><input id="sName" name="store_name" value="${esc(s.store_name)}" maxlength="60" required></div></div>
+                
+                <div class="set-row"><div class="set-k"><label for="sWa">Nomor WhatsApp admin</label><p>Pesanan dari keranjang dikirim ke nomor ini. Boleh ditulis 08…, +62…, atau 62….</p></div><div class="set-v"><div class="set-inline"><input id="sWa" name="whatsapp_number" value="${esc(s.whatsapp_number)}" required inputmode="tel" placeholder="6281234567890"><a class="chip" id="waTest" target="_blank" rel="noopener">Tes</a></div><p class="adm-sub set-note" id="waNote" role="status"></p></div></div>
+                
+                <div class="set-row"><div class="set-k"><label for="sIg">Instagram</label><p>Opsional. Tampil di footer.</p></div><div class="set-v"><input id="sIg" name="instagram_url" value="${esc(s.instagram_url || '')}" placeholder="https://instagram.com/akun"></div></div>
+                
+                <div class="set-row"><div class="set-k"><label for="sAddr">Alamat toko</label><p>Opsional, tampil di footer. Maks. 200 karakter.</p></div><div class="set-v">${'store_address' in s ? '' : '<p class="adm-err">Kolom alamat toko belum ada di database. Jalankan supabase/migrations/2026-12-14_store_address.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}<textarea id="sAddr" name="store_address" rows="3" maxlength="200" placeholder="Mis. Jl. Merdeka No. 10, Magetan, Jawa Timur">${esc(s.store_address || '')}</textarea></div></div>
+              </section>
 
-            <fieldset class="adm-pay">
-              <legend>Tampilan</legend>
-              ${'accent_color' in s ? '' : '<p class="adm-err">Kolom warna belum ada di database. Jalankan supabase/migrations/2026-12-16_accent_color.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
-              <p class="adm-sub">Warna aksen untuk tombol, tautan, dan sorotan di seluruh situs. Warna yang terlalu terang otomatis digelapkan supaya tulisan tetap terbaca.</p>
-              <div class="acc-row" id="accPresets">${[['#2e3f73', 'Nila'], ['#1f6f5c', 'Hijau'], ['#8a2f3b', 'Marun'], ['#7a4a2b', 'Cokelat'], ['#a8326b', 'Merah muda'], ['#5b3a8e', 'Ungu'], ['#222222', 'Hitam']].map(([c, n]) => `<button type="button" class="acc-sw" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}"></button>`).join('')}</div>
-              <label>Warna sendiri<input type="color" name="accent_color" id="accInput" value="${safeAccent(s.accent_color) || DEFAULT_ACCENT}"></label>
-              <p class="adm-sub" id="accNote" role="status"></p>
-            </fieldset>
+              <section class="set-card" id="set-tampilan">
+                ${head(2, 'Tampilan', 'Warna aksen untuk tombol, tautan, dan sorotan di seluruh situs.')}
+                ${'accent_color' in s ? '' : '<p class="adm-err">Kolom warna belum ada di database. Jalankan supabase/migrations/2026-12-16_accent_color.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+                
+                <div class="set-row"><div class="set-k"><span class="set-l">Warna siap pakai</span><p>Warna yang terlalu terang otomatis digelapkan supaya tulisan tetap terbaca.</p></div><div class="set-v"><div class="acc-row" id="accPresets">${[['#2e3f73', 'Nila'], ['#1f6f5c', 'Hijau'], ['#8a2f3b', 'Marun'], ['#7a4a2b', 'Cokelat'], ['#a8326b', 'Merah muda'], ['#5b3a8e', 'Ungu'], ['#222222', 'Hitam']].map(([c, n]) => `<button type="button" class="acc-sw" data-c="${c}" style="background:${c}" aria-label="${n}" title="${n}"></button>`).join('')}</div></div></div>
+                
+                <div class="set-row"><div class="set-k"><label for="accInput">Warna sendiri</label></div><div class="set-v"><div class="set-inline"><input type="color" name="accent_color" id="accInput" value="${safeAccent(s.accent_color) || DEFAULT_ACCENT}"><code class="acc-hex" id="accHex"></code></div><p class="adm-sub set-note" id="accNote" role="status"></p></div></div>
+                
+                <div class="set-row"><div class="set-k"><span class="set-l">Pratinjau</span><p>Langsung terlihat di panel ini. Di situs baru berubah setelah disimpan.</p></div><div class="set-v"><div class="acc-demo" aria-hidden="true"><span class="btn">Pesan lewat WhatsApp</span><span class="tag">Rp149.000</span><a>Lihat katalog</a></div></div></div>
+              </section>
 
-            <fieldset class="adm-pay">
-              <legend>Teks beranda (berganti otomatis)</legend>
-              ${'hero_slides' in s ? '' : '<p class="adm-err">Kolom teks beranda belum ada di database. Jalankan supabase/migrations/2026-12-13_hero_slides.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
-              <p class="adm-sub">Tiap baris = satu tampilan di beranda. Isi satu saja kalau tidak mau berganti. Maksimal 6.</p>
-              <div id="heroRows" class="bank-rows"></div>
-              <button type="button" class="chip" id="heroAdd">+ Tambah teks</button>
-              <label>Ganti tiap
-                <select name="hero_interval">${[3, 4, 5, 6, 8, 10, 15].map((n) => `<option value="${n}" ${(+s.hero_interval || 5) === n ? 'selected' : ''}>${n} detik</option>`).join('')}</select></label>
-            </fieldset>
+              <section class="set-card" id="set-beranda">
+                ${head(3, 'Teks beranda', 'Judul besar di beranda, berganti otomatis. Isi satu saja kalau tidak mau berganti. Maks. 6.')}
+                ${'hero_slides' in s ? '' : '<p class="adm-err">Kolom teks beranda belum ada di database. Jalankan supabase/migrations/2026-12-13_hero_slides.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+                <div id="heroRows" class="set-rows"></div>
+                <button type="button" class="chip set-add" id="heroAdd">+ Tambah teks</button>
+                
+                <div class="set-row"><div class="set-k"><label for="sInt">Ganti tiap</label></div><div class="set-v"><select id="sInt" name="hero_interval">${[3, 4, 5, 6, 8, 10, 15].map((n) => `<option value="${n}" ${(+s.hero_interval || 5) === n ? 'selected' : ''}>${n} detik</option>`).join('')}</select></div></div>
+              </section>
 
-            <fieldset class="adm-pay">
-              <legend>Metode pembayaran di checkout</legend>
-              ${'cod_enabled' in s ? '' : '<p class="adm-err">Kolom pembayaran belum ada di database. Jalankan supabase/migrations/2026-12-12_payment.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
-              <label class="adm-check"><input type="checkbox" name="cod_enabled" ${s.cod_enabled ?? true ? 'checked' : ''}> Bayar di tempat (COD)</label>
-              <label class="adm-check"><input type="checkbox" name="transfer_enabled" ${s.transfer_enabled ? 'checked' : ''}> Transfer bank</label>
-              <p class="adm-sub">Transfer baru tampil di checkout kalau dicentang dan minimal ada satu rekening di bawah. Maksimal 5 rekening.</p>
-              <div id="bankRows" class="bank-rows"></div>
-              <button type="button" class="chip" id="bankAdd">+ Tambah rekening</button>
-              <label>Catatan pembayaran (opsional)<textarea name="payment_note" rows="3" maxlength="300" placeholder="Mis. Transfer maksimal 1x24 jam setelah dikonfirmasi.">${esc(s.payment_note || '')}</textarea></label>
-            </fieldset>
-            <div class="adm-save"><button class="btn" type="submit">Simpan</button></div>
-          </form>
-          <fieldset class="adm-pay adm-opt">
-            <legend>Optimasi foto lama</legend>
-            <p class="adm-sub">Foto yang diunggah sekarang sudah otomatis dikecilkan dan diubah ke WebP. Tombol ini merapikan foto produk lama yang belum punya versi kecil (thumbnail): dikecilkan maks. 1200px, diubah ke WebP, dan dibuatkan thumbnail 480px untuk katalog. Gratis, diproses di browser ini. Foto yang sudah dioptimalkan dilewati, jadi aman dijalankan berulang. Biarkan halaman ini terbuka sampai selesai.</p>
-            <div><button type="button" class="btn" id="optBtn">Optimalkan foto lama</button></div>
-            <p class="adm-sub" id="optOut" role="status" aria-live="polite"></p>
-          </fieldset>`;
+              <section class="set-card" id="set-bayar">
+                ${head(4, 'Pembayaran', 'Pilihan yang muncul di checkout keranjang.')}
+                ${'cod_enabled' in s ? '' : '<p class="adm-err">Kolom pembayaran belum ada di database. Jalankan supabase/migrations/2026-12-12_payment.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+                <div class="set-sws">
+                  <label class="set-sw"><input type="checkbox" name="cod_enabled" ${s.cod_enabled ?? true ? 'checked' : ''}><span class="trk" aria-hidden="true"></span><span><b>Bayar di tempat (COD)</b><small>Pembeli membayar saat barang diterima.</small></span></label>
+                  <label class="set-sw"><input type="checkbox" name="transfer_enabled" id="sTf" ${s.transfer_enabled ? 'checked' : ''}><span class="trk" aria-hidden="true"></span><span><b>Transfer bank</b><small>Tampil kalau ada minimal satu rekening.</small></span></label>
+                </div>
+                <div class="set-banks" id="bankBox">
+                  <div class="set-sub-h"><span class="set-l">Rekening tujuan</span><span class="adm-sub">Maks. 5</span></div>
+                  <div id="bankRows" class="set-rows"></div>
+                  <button type="button" class="chip set-add" id="bankAdd">+ Tambah rekening</button>
+                </div>
+                
+                <div class="set-row"><div class="set-k"><label for="sNote">Catatan pembayaran</label><p>Opsional, ikut di pesan WhatsApp.</p></div><div class="set-v"><textarea id="sNote" name="payment_note" rows="3" maxlength="300" placeholder="Mis. Transfer maksimal 1x24 jam setelah dikonfirmasi.">${esc(s.payment_note || '')}</textarea></div></div>
+              </section>
+
+              <div class="set-bar" id="setBar" hidden>
+                <span class="set-bar-t"><i aria-hidden="true"></i>Ada perubahan yang belum disimpan</span>
+                <button type="button" class="chip" id="setUndo">Batalkan</button>
+                <button class="btn" type="submit" id="setSave">Simpan perubahan</button>
+              </div>
+            </form>
+
+            <section class="set-card" id="set-rawat">
+              ${head(5, 'Perawatan', 'Alat sekali jalan. Tidak mengubah pengaturan di atas.')}
+              <div class="set-row"><div class="set-k"><span class="set-l">Optimasi foto lama</span><p >Foto yang diunggah sekarang sudah otomatis dikecilkan dan diubah ke WebP. Tombol ini merapikan foto produk lama yang belum punya versi kecil (thumbnail): dikecilkan maks. 1200px, diubah ke WebP, dan dibuatkan thumbnail 480px untuk katalog. Gratis, diproses di browser ini. Foto yang sudah dioptimalkan dilewati, jadi aman dijalankan berulang. Biarkan halaman ini terbuka sampai selesai.</p></div>
+                <div class="set-v"><button type="button" class="btn" id="optBtn">Optimalkan foto lama</button><p class="adm-sub set-note" id="optOut" role="status" aria-live="polite"></p></div></div>
+            </section>
+            </div>
+          </div>`;
         $('#optBtn').onclick = optimizePhotos;
-        // Warna aksen: pratinjau langsung di panel admin, baru tersimpan setelah tombol Simpan
+        const form = $('#sf');
+        // Warna aksen: pratinjau langsung di panel admin, baru tersimpan setelah Simpan.
+        // Keluar dari Pengaturan tanpa menyimpan = warna panel kembali ke warna tersimpan.
+        let savedAccent = safeAccent(s.accent_color) || DEFAULT_ACCENT;
+        state.onLeave = () => { $('#accentCss').textContent = accentCss(savedAccent); };
         const accInput = $('#accInput');
         const preview = () => {
           const c = safeAccent(accInput.value);
           $('#accentCss').textContent = accentCss(c);
+          $('#accHex').textContent = c;
           $('#accNote').textContent = c === accInput.value ? '' : `Warna ini terlalu terang, di situs dipakai ${c}.`;
           $$('.acc-sw').forEach((b) => b.setAttribute('aria-pressed', b.dataset.c === accInput.value));
         };
         accInput.oninput = preview;
-        $('#accPresets').onclick = (e) => { const b = e.target.closest('.acc-sw'); if (b) { accInput.value = b.dataset.c; preview(); } };
+        $('#accPresets').onclick = (e) => { const b = e.target.closest('.acc-sw'); if (b) { accInput.value = b.dataset.c; preview(); track(); } };
         preview();
-        // Daftar rekening: tiap baris = bank, nomor, atas nama
-        const bankRow = (b = {}) => `<div class="bank-row">
+
+        // Nomor WhatsApp: 08… / +62… / 62… disimpan seragam sebagai 62…
+        const waNorm = (v) => { const d = String(v || '').replace(/\D/g, ''); return d.startsWith('0') ? '62' + d.slice(1) : d; };
+        const waSync = () => {
+          const d = waNorm($('#sWa').value), ok = /^62\d{8,13}$/.test(d);
+          $('#waTest').href = ok ? `https://wa.me/${d}` : '#';
+          $('#waTest').setAttribute('aria-disabled', String(!ok));
+          $('#waNote').textContent = !d ? '' : ok ? (d !== $('#sWa').value.trim() ? `Disimpan sebagai ${d}` : '') : 'Nomor belum benar. Contoh: 081234567890';
+          $('#waNote').classList.toggle('adm-bad', !!d && !ok);
+        };
+        $('#sWa').oninput = waSync; waSync();
+        $('#waTest').onclick = (e) => { if ($('#waTest').getAttribute('aria-disabled') === 'true') { e.preventDefault(); $('#sWa').focus(); } };
+
+        // Baris berulang: teks beranda dan rekening
+        const del = (cls, label) => `<button type="button" class="cat-ib cat-del ${cls}" aria-label="${label}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10 11v5M14 11v5"/></svg></button>`;
+        const bankRow = (b = {}) => `<div class="set-item bank-row">
             <input class="bk-bank" value="${esc(b.bank || '')}" maxlength="40" placeholder="Bank (mis. BCA)" aria-label="Nama bank">
             <input class="bk-no" value="${esc(b.number || '')}" maxlength="40" inputmode="numeric" placeholder="Nomor rekening" aria-label="Nomor rekening">
             <input class="bk-holder" value="${esc(b.holder || '')}" maxlength="60" placeholder="Atas nama" aria-label="Atas nama">
-            <button type="button" class="chip adm-danger bk-del" aria-label="Hapus rekening">Hapus</button>
+            ${del('bk-del', 'Hapus rekening')}
           </div>`;
-        // Teks beranda: tiap baris = judul besar + kalimat kecil di bawahnya
-        const heroRow = (h = {}) => `<div class="bank-row hero-row">
-            <input class="hr-title" value="${esc(h.title || '')}" maxlength="90" placeholder="Judul (mis. Pilih modelnya, tentukan ukuran)" aria-label="Judul">
-            <input class="hr-sub" value="${esc(h.subtitle || '')}" maxlength="160" placeholder="Kalimat di bawah judul (opsional)" aria-label="Kalimat di bawah judul">
-            <button type="button" class="chip adm-danger hr-del" aria-label="Hapus teks">Hapus</button>
+        const heroRow = (h = {}) => `<div class="set-item hero-row">
+            <span class="set-item-no" aria-hidden="true"></span>
+            <div class="set-item-f">
+              <input class="hr-title" value="${esc(h.title || '')}" maxlength="90" placeholder="Judul (mis. Pilih modelnya, tentukan ukuran)" aria-label="Judul">
+              <input class="hr-sub" value="${esc(h.subtitle || '')}" maxlength="160" placeholder="Kalimat di bawah judul (opsional)" aria-label="Kalimat di bawah judul">
+            </div>
+            ${del('hr-del', 'Hapus teks')}
           </div>`;
         const hero0 = Array.isArray(s.hero_slides) && s.hero_slides.length ? s.hero_slides : [{ title: 'Pilih modelnya, tentukan ukuran, pesan lewat WhatsApp.', subtitle: 'Semua koleksi lengkap dengan stok tiap ukuran dan warna.' }];
         $('#heroRows').innerHTML = hero0.map(heroRow).join('');
-        const syncHeroAdd = () => { $('#heroAdd').hidden = $('#heroRows').children.length >= 6; };
+        const syncHeroAdd = () => { $('#heroAdd').hidden = $('#heroRows').children.length >= 6; $$('#heroRows .set-item-no').forEach((x, i) => { x.textContent = String(i + 1).padStart(2, '0'); }); };
         syncHeroAdd();
-        $('#heroAdd').onclick = () => { $('#heroRows').insertAdjacentHTML('beforeend', heroRow()); syncHeroAdd(); $('#heroRows').lastElementChild.querySelector('.hr-title').focus(); };
-        $('#heroRows').onclick = (e) => { const d = e.target.closest('.hr-del'); if (d) { d.closest('.hero-row').remove(); syncHeroAdd(); } };
+        $('#heroAdd').onclick = () => { $('#heroRows').insertAdjacentHTML('beforeend', heroRow()); syncHeroAdd(); track(); $('#heroRows').lastElementChild.querySelector('.hr-title').focus(); };
+        $('#heroRows').onclick = (e) => { const d = e.target.closest('.hr-del'); if (d) { d.closest('.hero-row').remove(); syncHeroAdd(); track(); } };
         const banks0 = Array.isArray(s.bank_accounts) ? s.bank_accounts : [];
         $('#bankRows').innerHTML = banks0.map(bankRow).join('');
         const syncBankAdd = () => { $('#bankAdd').hidden = $('#bankRows').children.length >= 5; };
         syncBankAdd();
-        $('#bankAdd').onclick = () => { $('#bankRows').insertAdjacentHTML('beforeend', bankRow()); syncBankAdd(); $('#bankRows').lastElementChild.querySelector('.bk-bank').focus(); };
-        $('#bankRows').onclick = (e) => { const d = e.target.closest('.bk-del'); if (d) { d.closest('.bank-row').remove(); syncBankAdd(); } };
-        $('#sf').onsubmit = async (e) => {
+        $('#bankAdd').onclick = () => { $('#bankRows').insertAdjacentHTML('beforeend', bankRow()); syncBankAdd(); track(); $('#bankRows').lastElementChild.querySelector('.bk-bank').focus(); };
+        $('#bankRows').onclick = (e) => { const d = e.target.closest('.bk-del'); if (d) { d.closest('.bank-row').remove(); syncBankAdd(); track(); } };
+        // Rekening diredupkan kalau Transfer bank mati (tetap bisa diisi dulu)
+        const tfSync = () => $('#bankBox').classList.toggle('is-off', !$('#sTf').checked);
+        $('#sTf').addEventListener('change', tfSync); tfSync();
+
+        // Penanda "belum disimpan": bandingkan isi form sekarang dengan isi saat dimuat/disimpan
+        const snap = () => JSON.stringify([[...new FormData(form)], $$('#sf .set-item input').map((i) => i.value)]);
+        let base = snap();
+        const track = () => { state.dirty = snap() !== base; $('#setBar').hidden = !state.dirty; };
+        form.addEventListener('input', track); form.addEventListener('change', track);
+        $('#setUndo').onclick = () => { state.dirty = false; state.onLeave?.(); renderSettings(); };
+
+        // Navigasi bagian: gulir ke kartu, dan tandai bagian yang sedang terlihat
+        $('.set-nav').onclick = (e) => { const b = e.target.closest('[data-to]'); if (b) document.getElementById(b.dataset.to)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }); };
+        if ('IntersectionObserver' in window) {
+          const io = new IntersectionObserver((es) => es.forEach((en) => { if (en.isIntersecting) $$('.set-nav-i').forEach((b) => b.setAttribute('aria-current', String(b.dataset.to === en.target.id))); }), { rootMargin: '-30% 0px -60% 0px' });
+          SECS.forEach(([id]) => { const el = document.getElementById(id); if (el) io.observe(el); });
+        }
+
+        form.onsubmit = async (e) => {
           e.preventDefault(); const f = new FormData(e.target);
           const banks = [...document.querySelectorAll('#bankRows .bank-row')].map((r) => ({
             bank: r.querySelector('.bk-bank').value.trim(),
@@ -1776,23 +1836,34 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             title: r.querySelector('.hr-title').value.trim(),
             subtitle: r.querySelector('.hr-sub').value.trim(),
           })).filter((h) => h.title || h.subtitle);
+          const name = String(f.get('store_name') || '').trim(), wa = waNorm(f.get('whatsapp_number'));
+          if (!name) { $('#sName').focus(); return toast('Nama toko belum diisi.', true); }
+          if (!/^62\d{8,13}$/.test(wa)) { $('#sWa').focus(); return toast('Nomor WhatsApp belum benar. Contoh: 081234567890', true); }
           if (hero.some((h) => !h.title)) return toast('Tiap teks beranda harus punya judul.', true);
           if (banks.some((b) => !b.bank || !b.number)) return toast('Tiap rekening harus punya nama bank dan nomor rekening.', true);
           if (f.get('transfer_enabled') && !banks.length) return toast('Isi minimal satu rekening, atau matikan opsi Transfer bank.', true);
           if (!f.get('cod_enabled') && !f.get('transfer_enabled') && !confirm('Semua metode pembayaran dimatikan, pembeli tidak akan melihat pilihan pembayaran. Lanjutkan?')) return;
-          let ig = f.get('instagram_url').trim();
+          let ig = String(f.get('instagram_url') || '').trim();
           if (ig && !/^https?:\/\//i.test(ig)) ig = 'https://' + ig.replace(/^\/+/, '');
+          const acc = safeAccent(f.get('accent_color'));
+          const btn = $('#setSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
           const { error } = await sb.from('store_settings').update({
-            store_name: f.get('store_name').trim(), whatsapp_number: f.get('whatsapp_number').replace(/\D/g, ''),
+            store_name: name, whatsapp_number: wa,
             instagram_url: ig || null,
             ...('store_address' in s ? { store_address: (f.get('store_address') || '').trim().slice(0, 200) || null } : {}),
             // Warna bawaan disimpan sebagai null
-            ...('accent_color' in s ? { accent_color: safeAccent(f.get('accent_color')) === DEFAULT_ACCENT ? null : safeAccent(f.get('accent_color')) } : {}),
+            ...('accent_color' in s ? { accent_color: acc === DEFAULT_ACCENT ? null : acc } : {}),
             cod_enabled: !!f.get('cod_enabled'), transfer_enabled: !!f.get('transfer_enabled'),
             bank_accounts: banks, payment_note: (f.get('payment_note') || '').trim() || null,
             ...('hero_slides' in s ? { hero_slides: hero.length ? hero : hero0.slice(0, 1), hero_interval: +f.get('hero_interval') || 5 } : {}),
           }).eq('id', 1);
+          btn.disabled = false; btn.textContent = 'Simpan perubahan';
           toast(error ? errMsg(error) : 'Pengaturan tersimpan (tampil di situs dalam ±2 menit)', !!error);
+          if (error) return;
+          // Tampilkan nilai yang benar-benar tersimpan, lalu jadikan patokan baru
+          $('#sWa').value = wa; $('#sIg').value = ig; waSync();
+          if ('accent_color' in s) savedAccent = acc;
+          base = snap(); track();
         };
       }
 
@@ -2741,4 +2812,102 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     body.adm .nav-i:active:not([aria-pressed="true"]), body.adm .nav-l:active { box-shadow: var(--e-well); background: color-mix(in srgb, var(--ink) 4%, var(--paper)); }
     body.adm .adm-dot { box-shadow: 0 1px 3px color-mix(in srgb, #e9b949 60%, transparent); }
   }
+
+  /* ===== Pengaturan (rombak) =====
+     Desktop lebar: daftar bagian di kiri (lengket), kartu di kanan. Tiap kartu: kepala bernomor,
+     lalu baris "keterangan | isian". Bar simpan hanya muncul kalau ada perubahan. */
+  body.adm .set-layout { display: grid; gap: 20px; }
+  @media (min-width: 1100px) { body.adm .set-layout { grid-template-columns: 200px minmax(0, 1fr); gap: 28px; align-items: start; } }
+  body.adm .set-main { display: grid; gap: 16px; min-width: 0; }
+  body.adm .set-form { display: grid; gap: 16px; }
+
+  body.adm .set-nav { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; }
+  body.adm .set-nav-i { flex: none; display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); color: var(--ink); font: 500 .8rem var(--font-body); cursor: pointer; box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent); }
+  body.adm .set-nav-i span { font: 500 .72rem var(--font-mono); color: var(--muted); }
+  body.adm .set-nav-i[aria-current="true"] { background: var(--ink); border-color: var(--ink); color: #fff; box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
+  body.adm .set-nav-i[aria-current="true"] span { color: rgba(255,255,255,.65); }
+  @media (min-width: 1100px) {
+    body.adm .set-nav { position: sticky; top: 24px; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 1.5px dashed var(--adm-dash); }
+    body.adm .set-nav-i { justify-content: flex-start; border: 0; border-radius: 8px; background: none; box-shadow: none; min-height: 34px; font-size: .86rem; }
+    @media (hover: hover) { body.adm .set-nav-i:not([aria-current="true"]):hover { background: var(--sk-tint); } }
+    body.adm .set-nav-i[aria-current="true"] { background: var(--indigo); color: var(--indigo-ink); box-shadow: var(--e-acc); }
+  }
+
+  body.adm .set-card { display: grid; gap: 0; padding: 20px 22px 8px; background: var(--surface); border: 1px solid color-mix(in srgb, var(--ink) 9%, transparent); border-radius: var(--r); box-shadow: var(--e1); scroll-margin-top: 24px; min-width: 0; }
+  body.adm #set-rawat { padding-bottom: 8px; }
+  body.adm .set-h { display: flex; gap: 12px; align-items: baseline; padding-bottom: 14px; border-bottom: 1.5px dashed var(--adm-dash); }
+  body.adm .set-no { font: 500 .78rem var(--font-mono); color: var(--muted); flex: none; }
+  body.adm .set-h h3 { font: 700 .74rem var(--font-body); text-transform: uppercase; letter-spacing: .09em; }
+  body.adm .set-h p { margin: 4px 0 0; font-size: .8rem; }
+  body.adm .set-card > .adm-err { margin-top: 14px; }
+
+  body.adm .set-row { display: grid; gap: 8px; padding: 16px 0; border-top: 1px solid color-mix(in srgb, var(--ink) 6%, transparent); }
+  body.adm .set-h + .set-row, body.adm .set-h + .adm-err + .set-row { border-top: 0; }
+  @media (min-width: 720px) { body.adm .set-row { grid-template-columns: minmax(180px, 34%) minmax(0, 1fr); gap: 24px; align-items: start; } }
+  body.adm .set-k { display: grid; gap: 3px; align-content: start; }
+  body.adm .set-k label, body.adm .set-l { font-weight: 600; font-size: .88rem; color: var(--ink); display: block; }
+  body.adm .set-k p { margin: 0; color: var(--muted); font-size: .78rem; line-height: 1.45; }
+  body.adm .set-v { display: grid; gap: 6px; min-width: 0; }
+  body.adm .set-v .adm-err { margin: 0; }
+  body.adm .set-inline { display: flex; gap: 8px; align-items: center; }
+  body.adm .set-inline input:not([type="color"]) { flex: 1; min-width: 0; }
+  body.adm .set-inline .chip { min-height: var(--ctl); padding: 0 16px; text-decoration: none; }
+  body.adm .set-inline .chip[aria-disabled="true"] { opacity: .45; }
+  body.adm .set-note { margin: 0; font-size: .76rem; }
+  body.adm .set-note:empty { display: none; }
+  body.adm .acc-hex { font: 500 .82rem var(--font-mono); color: var(--muted); }
+
+  /* pratinjau warna */
+  body.adm .acc-demo { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 16px; padding: 14px 16px; border-radius: var(--r); background: var(--paper); box-shadow: var(--e-well); }
+  body.adm .acc-demo .btn { pointer-events: none; min-height: 38px; }
+  body.adm .acc-demo a { color: var(--indigo); font-weight: 600; font-size: .86rem; text-decoration: underline; text-underline-offset: 3px; }
+
+  /* baris berulang (teks beranda, rekening) */
+  body.adm .set-rows { display: grid; gap: 8px; padding-top: 14px; }
+  body.adm .set-rows:empty { display: none; }
+  body.adm .set-item { display: grid; gap: 8px; align-items: center; padding: 10px; border-radius: var(--r); background: var(--paper); box-shadow: var(--e-well); }
+  body.adm .hero-row.set-item { grid-template-columns: 30px minmax(0, 1fr) 32px; align-items: start; }
+  body.adm .set-item-no { display: grid; place-items: center; height: var(--ctl); font: 500 .76rem var(--font-mono); color: var(--muted); }
+  body.adm .set-item-f { display: grid; gap: 6px; min-width: 0; }
+  body.adm .hero-row .cat-ib { margin-top: calc((var(--ctl) - 32px) / 2); }
+  body.adm .bank-row.set-item { grid-template-columns: minmax(0, 1fr) 32px; }
+  body.adm .bank-row .bk-bank, body.adm .bank-row .bk-no, body.adm .bank-row .bk-holder { grid-column: 1; }
+  body.adm .bank-row .bk-del { grid-column: 2; grid-row: 1; }
+  @media (min-width: 720px) {
+    body.adm .bank-row.set-item { grid-template-columns: 120px minmax(0, 1fr) minmax(0, 1fr) 32px; }
+    body.adm .bank-row .bk-bank, body.adm .bank-row .bk-no, body.adm .bank-row .bk-holder, body.adm .bank-row .bk-del { grid-column: auto; grid-row: auto; }
+  }
+  body.adm .set-item input { background: #fff; }
+  body.adm .set-add { justify-self: start; margin: 10px 0 4px; }
+
+  /* saklar metode bayar */
+  body.adm .set-sws { display: grid; gap: 10px; padding-top: 16px; }
+  @media (min-width: 720px) { body.adm .set-sws { grid-template-columns: 1fr 1fr; } }
+  body.adm .set-sw { position: relative; display: flex !important; align-items: center; gap: 12px; padding: 14px 16px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); cursor: pointer; box-shadow: var(--e1); transition: border-color .18s, box-shadow .18s; }
+  body.adm .set-sw input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  body.adm .set-sw .trk { position: relative; width: 36px; height: 22px; flex: none; border-radius: 999px; background: #cfcdc4; box-shadow: var(--e-well); transition: background-color .2s; }
+  body.adm .set-sw .trk::after { content: ''; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.3); transition: transform .2s; }
+  body.adm .set-sw input:checked + .trk { background: var(--wa); }
+  body.adm .set-sw input:checked + .trk::after { transform: translateX(14px); }
+  body.adm .set-sw input:focus-visible + .trk { outline: 2px solid var(--indigo); outline-offset: 2px; }
+  body.adm .set-sw:has(input:checked) { border-color: color-mix(in srgb, var(--wa) 45%, transparent); }
+  body.adm .set-sw b { display: block; font-weight: 600; font-size: .88rem; }
+  body.adm .set-sw small { display: block; color: var(--muted); font-size: .76rem; font-weight: 400; }
+  body.adm .set-banks { padding-top: 16px; transition: opacity .2s; }
+  body.adm .set-banks.is-off { opacity: .5; }
+  body.adm .set-sub-h { display: flex; justify-content: space-between; align-items: baseline; }
+  body.adm .set-sub-h .adm-sub { font-size: .76rem; }
+  body.adm .set-banks .set-rows { padding-top: 10px; }
+  body.adm #set-bayar .set-row:last-child, body.adm #set-beranda .set-row:last-child { margin-top: 8px; }
+
+  /* bar simpan: lengket di bawah, hanya saat ada perubahan */
+  body.adm .set-bar { position: sticky; bottom: calc(76px + var(--sab)); z-index: 6; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 10px 10px 16px; border-radius: 14px; background: var(--ink); color: #fff; box-shadow: 0 16px 40px -12px color-mix(in srgb, var(--ink) 60%, transparent); animation: adm-in .22s cubic-bezier(.2, .7, .2, 1); }
+  @media (min-width: 900px) { body.adm .set-bar { bottom: 20px; } }
+  body.adm .set-bar-t { flex: 1 1 200px; display: flex; align-items: center; gap: 10px; font-size: .86rem; font-weight: 500; }
+  body.adm .set-bar-t i { width: 8px; height: 8px; border-radius: 50%; background: var(--tag); flex: none; }
+  body.adm .set-bar .chip { background: transparent; color: #fff; border-color: rgba(255,255,255,.35); box-shadow: none; }
+  body.adm .set-bar .btn { background: var(--tag); color: var(--ink); box-shadow: none; }
+  @media (max-width: 559px) { body.adm .set-bar .chip, body.adm .set-bar .btn { flex: 1; } }
+  @media (max-width: 719px) { body.adm .set-card { padding: 16px 14px 6px; } body.adm .set-row { padding: 14px 0; } }
+  @media (prefers-reduced-motion: reduce) { body.adm .set-bar { animation: none; } }
 </style>
