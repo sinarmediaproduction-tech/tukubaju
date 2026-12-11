@@ -1100,6 +1100,149 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           ? 'Modal per pesanan belum aktif di database. Jalankan supabase/migrations/2026-12-10_order_profit.sql di Supabase > SQL Editor.'
           : `Dari pesanan yang sudah dikonfirmasi/selesai, dihitung per tanggal konfirmasi.${tanpa ? ` ${tanpa} pcs belum ada modalnya, jadi tidak masuk modal dan untung.` : ''}`;
       }
+      // ---- Nota pesanan (JPEG) untuk dikirim ke pembeli sebagai tanda bukti pemesanan.
+      // Digambar di <canvas> di browser, tanpa pustaka tambahan. Tidak memuat modal/untung.
+      // Ukuran akhir gambar 1080 x 1920 (layar HP). Digambar di kanvas 540 x 960 lalu diperbesar 2x.
+      const NOTA_W = 540, NOTA_H = 960, NOTA_SCALE = 2, NOTA_BAR = 12;
+      const NOTA_FONT = '-apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+      // Pecah teks jadi baris-baris selebar maxW (memakai font yang sedang aktif di ctx)
+      function notaLines(ctx, text, maxW) {
+        const out = [];
+        for (const para of String(text ?? '').split('\n')) {
+          let line = '';
+          for (const word of para.split(/\s+/).filter(Boolean)) {
+            const t = line ? line + ' ' + word : word;
+            if (ctx.measureText(t).width <= maxW) { line = t; continue; }
+            if (line) out.push(line);
+            line = '';
+            for (const ch of word) { // kata tunggal terlalu panjang: potong per huruf
+              if (line && ctx.measureText(line + ch).width > maxW) { out.push(line); line = ch; } else line += ch;
+            }
+          }
+          if (line) out.push(line);
+        }
+        return out;
+      }
+      // Menggambar nota; mengembalikan tinggi total (dipakai untuk mengukur sebelum menggambar sungguhan)
+      function drawNota(ctx, o, st) {
+        const W = NOTA_W, P = 32, CW = W - P * 2, LBL = 104;
+        const accent = /^#[0-9a-f]{6}$/i.test(st.accent_color || '') ? st.accent_color : '#2f3a8f';
+        const ink = '#1c1c28', muted = '#6b6b7b', rule = '#d9d9e3';
+        const set = (px, w = 400, color = ink, align = 'left') => {
+          ctx.font = `${w} ${px}px ${NOTA_FONT}`; ctx.fillStyle = color; ctx.textAlign = align; ctx.textBaseline = 'alphabetic';
+        };
+        const dash = (solid) => {
+          ctx.strokeStyle = rule; ctx.lineWidth = 1; ctx.setLineDash(solid ? [] : [6, 5]);
+          ctx.beginPath(); ctx.moveTo(P, y); ctx.lineTo(W - P, y); ctx.stroke(); ctx.setLineDash([]);
+        };
+        let y = 0;
+
+        y = 30; // pita aksen di atas digambar oleh renderNotaCanvas
+        set(28, 800, ink, 'center');
+        for (const l of notaLines(ctx, st.store_name || 'Toko', CW)) { ctx.fillText(l, W / 2, y); y += 34; }
+        y -= 12;
+        set(13, 400, muted, 'center');
+        const wa = /^\d{8,15}$/.test(st.whatsapp_number || '') ? `WhatsApp +${st.whatsapp_number}` : '';
+        for (const t of [st.store_address, wa].filter(Boolean)) for (const l of notaLines(ctx, t, CW)) { y += 19; ctx.fillText(l, W / 2, y); }
+        y += 26; dash(false);
+
+        // judul + status
+        y += 38;
+        set(20, 800, accent); ctx.fillText('NOTA PEMESANAN', P, y);
+        set(11, 700, '#fff', 'center');
+        const label = 'DIKONFIRMASI', pw = ctx.measureText(label).width + 26, px = W - P - pw, py = y - 19;
+        ctx.fillStyle = accent; ctx.beginPath();
+        ctx.moveTo(px + 13, py); ctx.lineTo(px + pw - 13, py); ctx.arcTo(px + pw, py, px + pw, py + 13, 13);
+        ctx.arcTo(px + pw, py + 26, px + pw - 13, py + 26, 13); ctx.lineTo(px + 13, py + 26);
+        ctx.arcTo(px, py + 26, px, py + 13, 13); ctx.arcTo(px, py, px + 13, py, 13); ctx.fill();
+        set(11, 700, '#fff', 'center'); ctx.fillText(label, px + pw / 2, py + 17);
+        y += 34;
+
+        // data pesanan
+        const row = (lab, val, bold) => {
+          set(14, 400, muted); ctx.fillText(lab, P, y);
+          set(14, bold ? 700 : 400, ink);
+          const ls = notaLines(ctx, val, CW - LBL);
+          ls.forEach((l, i) => { ctx.fillText(l, P + LBL, y); if (i < ls.length - 1) y += 20; });
+          y += 26;
+        };
+        const tgl = new Date(o.confirmed_at || o.created_at);
+        const [nama, ...sisa] = String(o.note || '').split('\n');
+        row('Kode pesanan', o.code, true);
+        row('Tanggal', isNaN(tgl) ? '-' : tgl.toLocaleString('id-ID', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }));
+        if (nama.trim()) row('Pemesan', nama.trim(), true);
+        if (sisa.join('\n').trim()) row('Alamat kirim', sisa.join('\n').trim());
+        if (o.payment_method) row('Pembayaran', o.payment_method === 'cod' ? 'COD (bayar di tempat)' : 'Transfer bank');
+
+        // daftar barang
+        y += 2; dash(true); y += 24;
+        set(11, 700, muted); ctx.fillText('BARANG', P, y);
+        set(11, 700, muted, 'right'); ctx.fillText('JUMLAH', W - P, y);
+        y += 12; dash(true); y += 28;
+        let pcs = 0, total = 0;
+        for (const i of o.order_items || []) {
+          pcs += i.qty; total += i.price * i.qty;
+          const nm = notaLines((set(15, 700), ctx), i.product_name, CW - 120);
+          nm.forEach((l, k) => {
+            set(15, 700); ctx.fillText(l, P, y);
+            if (k === 0) { set(15, 700, ink, 'right'); ctx.fillText(rp(i.price * i.qty), W - P, y); }
+            if (k < nm.length - 1) y += 20;
+          });
+          y += 20; set(13, 400, muted);
+          ctx.fillText(`${i.color} / ${i.size} · ${i.qty} × ${rp(i.price)}`, P, y);
+          y += 32;
+        }
+        y -= 6; dash(true); y += 36;
+        set(16, 700); ctx.fillText(`TOTAL (${pcs} pcs)`, P, y);
+        set(24, 800, accent, 'right'); ctx.fillText(rp(total), W - P, y);
+        y += 14;
+
+        // rekening untuk transfer
+        const banks = Array.isArray(st.bank_accounts) ? st.bank_accounts.filter((b) => b && b.bank && b.number) : [];
+        if (o.payment_method === 'transfer' && (banks.length || st.payment_note)) {
+          y += 18; dash(false); y += 28;
+          set(13, 700, ink); ctx.fillText('Pembayaran transfer ke:', P, y);
+          for (const b of banks) {
+            y += 24; set(15, 700, ink);
+            ctx.fillText(`${b.bank} ${b.number}`, P, y);
+            if (b.holder) { y += 19; set(13, 400, muted); ctx.fillText(`a.n. ${b.holder}`, P, y); }
+          }
+          if (st.payment_note) { set(13, 400, muted); for (const l of notaLines(ctx, st.payment_note, CW)) { y += 22; ctx.fillText(l, P, y); } }
+        }
+
+        // penutup
+        y += 30; dash(false); y += 32;
+        set(13, 400, muted, 'center');
+        for (const l of notaLines(ctx, `Terima kasih sudah berbelanja di ${st.store_name || 'toko kami'}.`, CW)) { ctx.fillText(l, W / 2, y); y += 20; }
+        ctx.fillText('Simpan nota ini sebagai bukti pemesanan.', W / 2, y);
+        return y + 8;
+      }
+      // Kanvas 1080 x 1920. Isi nota diletakkan di tengah; kalau terlalu panjang (banyak barang) dikecilkan agar muat.
+      function renderNotaCanvas(o, st) {
+        const H = drawNota(document.createElement('canvas').getContext('2d'), o, st); // ukur dulu
+        const c = document.createElement('canvas');
+        c.width = NOTA_W * NOTA_SCALE; c.height = NOTA_H * NOTA_SCALE;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height); // JPEG tidak punya transparan
+        ctx.fillStyle = /^#[0-9a-f]{6}$/i.test(st.accent_color || '') ? st.accent_color : '#2f3a8f';
+        ctx.fillRect(0, 0, c.width, NOTA_BAR * NOTA_SCALE);
+        const room = NOTA_H - NOTA_BAR - 24, k = Math.min(1, room / H);
+        const tx = (NOTA_W - NOTA_W * k) / 2, ty = NOTA_BAR + 12 + (room - H * k) / 2;
+        ctx.setTransform(NOTA_SCALE * k, 0, 0, NOTA_SCALE * k, tx * NOTA_SCALE, ty * NOTA_SCALE);
+        drawNota(ctx, o, st);
+        return c;
+      }
+      async function downloadNota(o) {
+        let st = {};
+        try { const { data } = await sb.from('store_settings').select('*').eq('id', 1).single(); if (data) st = data; } catch (e) { /* tetap buat nota tanpa data toko */ }
+        const c = renderNotaCanvas(o, st);
+        const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.92));
+        if (!blob) throw new Error('Browser gagal membuat gambar nota');
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = `Nota-${o.code}.jpg`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      }
       async function renderOrders() {
         const view = $('#view');
         // Ganti filter/muat ulang: isi lama tetap tampil sampai data baru siap (tanpa berkedip)
@@ -1107,7 +1250,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         let withPay = true;
         const build = (cols) => {
           let q = sb.from('orders')
-            .select(`id, code, status, note, source, ${withPay ? 'payment_method, ' : ''}created_at, order_items(${cols})`)
+            .select(`id, code, status, note, source, ${withPay ? 'payment_method, ' : ''}created_at, confirmed_at, order_items(${cols})`)
             .order('created_at', { ascending: false }).limit(60);
           if (ordFilter.v !== 'semua') q = q.eq('status', ordFilter.v);
           return q;
@@ -1130,7 +1273,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           .map((d) => [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })]);
         const btns = (o) => ({
           menunggu: `<button class="chip" data-act="konfirmasi">Konfirmasi (kurangi stok)</button><button class="chip adm-danger" data-act="batal">Batal</button>`,
-          dikonfirmasi: `<button class="chip" data-act="selesai">Tandai selesai</button><button class="chip adm-danger" data-act="batal">Batalkan &amp; kembalikan stok</button>`,
+          dikonfirmasi: `<button class="chip" data-act="nota">Unduh nota (JPEG)</button><button class="chip" data-act="selesai">Tandai selesai</button><button class="chip adm-danger" data-act="batal">Batalkan &amp; kembalikan stok</button>`,
           selesai: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
           batal: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
         })[o.status];
@@ -1163,6 +1306,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const b = e.target.closest('[data-act]');
           if (!b) return;
           const id = b.closest('.ord').dataset.id, act = b.dataset.act;
+          if (act === 'nota') {
+            const o = rows.find((r) => r.id === id);
+            if (!o) return;
+            const t = b.textContent; b.disabled = true; b.textContent = 'Membuat nota…';
+            try { await downloadNota(o); toast('Nota diunduh'); } catch (err) { toast(errMsg(err), true); }
+            b.disabled = false; b.textContent = t;
+            return;
+          }
           if (act === 'batal' && !confirm('Batalkan pesanan ini? Kalau stok sudah dikurangi, stok dikembalikan.')) return;
           if (act === 'hapus' && !confirm('Hapus pesanan ini dari daftar? Tidak bisa dibatalkan.')) return;
           $$('.ord .chip').forEach((x) => (x.disabled = true));
