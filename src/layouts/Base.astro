@@ -167,7 +167,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
     <main><slot /></main>
     <footer class="site-foot">
       <div class:list={['wrap', { 'has-addr': !!s.store_address }]}>
-        <span>© {new Date().getFullYear()} {s.store_name}</span>
+        <span class="foot-copy">© {new Date().getFullYear()} {s.store_name} by <a class="foot-credit" href="/jasa-website">Sinarmedia</a></span>
         {s.store_address && <address class="foot-addr">{s.store_address}</address>}
         <nav aria-label="Tautan footer">
           {s.instagram_url && <a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a>}

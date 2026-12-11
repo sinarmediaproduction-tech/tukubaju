@@ -88,6 +88,7 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 .site-foot .has-addr nav { flex-basis: 100%; } /* kalau ada alamat: © kiri + alamat kanan sebaris, tautan turun ke baris berikutnya */
 .site-foot nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .site-foot a { display: inline-block; padding: 6px 0; }
+.site-foot .foot-credit { color: var(--indigo); font-weight: 600; text-underline-offset: 3px; }
 @media (min-width: 720px) { .site-foot { margin-top: 80px; padding: 28px 0 36px; font-size: .92rem; } }
 
 /* Grid produk: 2 kolom HP, 3 tablet, 4 layar lebar */
@@ -235,7 +236,8 @@ h1, h2, h3 { font-family: var(--font-head); line-height: 1.1; margin: 0; letter-
 html, body, * { scrollbar-width: none; -ms-overflow-style: none; }
 *::-webkit-scrollbar { display: none; width: 0; height: 0; }
 
-/* HP: footer disembunyikan di semua halaman (termasuk detail produk yang tanpa tab bar) */
+/* HP: footer diringkas jadi baris hak cipta saja (alamat, tautan, dan petunjuk pasang disembunyikan) */
 @media (max-width: 719px) {
-  .site-foot { display: none; }
+  .site-foot .foot-addr, .site-foot nav, .site-foot .ios-hint { display: none; }
+  .site-foot .wrap { justify-content: center; text-align: center; }
 }
