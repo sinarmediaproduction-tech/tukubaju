@@ -2635,4 +2635,63 @@ Astro.response.headers.set('Cache-Control', 'no-store');
     body.adm .cat-save { margin-right: auto; }
   }
   @media (pointer: coarse) { body.adm .cat-ib { width: 40px; height: 40px; } body.adm .cat .c-name { min-height: 40px; font-size: 16px; } }
+
+  /* =====================================================================
+     KEDALAMAN (elevasi). Tiga lapis: sumur (cekung) < kartu < panel.
+     Bayangan diwarnai tinta toko, bukan hitam murni, supaya menyatu dengan kertas.
+     ===================================================================== */
+  body.adm {
+    --e-well: inset 0 1px 2px color-mix(in srgb, var(--ink) 8%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--ink) 3%, transparent);
+    --e1: 0 1px 0 rgba(255,255,255,.9) inset, 0 1px 2px color-mix(in srgb, var(--ink) 6%, transparent), 0 3px 8px -2px color-mix(in srgb, var(--ink) 6%, transparent);
+    --e2: 0 1px 0 rgba(255,255,255,.9) inset, 0 2px 4px color-mix(in srgb, var(--ink) 6%, transparent), 0 12px 24px -8px color-mix(in srgb, var(--ink) 16%, transparent);
+    --e3: 0 1px 2px color-mix(in srgb, var(--ink) 5%, transparent), 0 8px 16px -6px color-mix(in srgb, var(--ink) 8%, transparent), 0 32px 64px -24px color-mix(in srgb, var(--ink) 22%, transparent);
+    --e-acc: 0 1px 0 rgba(255,255,255,.18) inset, 0 1px 2px color-mix(in srgb, var(--indigo) 30%, transparent), 0 6px 14px -4px color-mix(in srgb, var(--indigo) 45%, transparent);
+  }
+
+  /* lapis kartu */
+  body.adm .adm-card, body.adm .adm-row, body.adm .st-card, body.adm .st-prod, body.adm .adm-pay, body.adm .cat, body.adm .ord-report {
+    box-shadow: var(--e1); border-color: color-mix(in srgb, var(--ink) 9%, transparent);
+  }
+  /* kartu statistik: permukaan sedikit melengkung (terang di atas, redup di bawah) */
+  body.adm .st-card { background: linear-gradient(180deg, var(--surface) 55%, color-mix(in srgb, var(--ink) 2.5%, var(--surface))); }
+  /* kartu yang bisa diklik/diedit: naik satu lapis saat disentuh kursor */
+  body.adm .adm-row.pr, body.adm .cat, body.adm .ord { transition: box-shadow .2s, border-color .2s; }
+  @media (hover: hover) { body.adm .adm-row.pr:hover, body.adm .cat:hover, body.adm .ord:hover { box-shadow: var(--e2); border-color: color-mix(in srgb, var(--ink) 14%, transparent); } }
+  body.adm .cat.is-dirty { box-shadow: var(--e2), 0 0 0 3px color-mix(in srgb, var(--indigo) 12%, transparent); }
+  /* kartu di dalam kartu (laporan untung) tetap rata supaya tidak menumpuk bayangan */
+  body.adm .ord-report .st-card { box-shadow: var(--e-well); background: color-mix(in srgb, var(--ink) 2%, var(--surface)); }
+
+  /* lapis sumur: isian, kotak sorotan, nomor, batang, daftar barang pesanan */
+  body.adm .adm-form input:not([type="checkbox"]):not([type="color"]), body.adm .adm-form select, body.adm .adm-form textarea,
+  body.adm .adm-search, body.adm .st-sort, body.adm .st-qty { box-shadow: var(--e-well); }
+  body.adm .adm-form input:focus, body.adm .adm-form select:focus, body.adm .adm-form textarea:focus, body.adm .adm-search:focus {
+    box-shadow: var(--e-well), 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent);
+  }
+  body.adm .dash-note, body.adm .cat-no, body.adm .ord-items, body.adm .ord-note, body.adm .dash-bar, body.adm .sk { box-shadow: var(--e-well); }
+  body.adm .empty { box-shadow: var(--e-well); background: color-mix(in srgb, var(--ink) 2%, var(--surface)); }
+
+  /* tombol: utama timbul berwarna aksen, sekunder timbul tipis, yang aktif tertekan */
+  body.adm .btn, body.adm .chip.pr-edit, body.adm .cat-save, body.adm .ord .adm-acts .chip[data-act="konfirmasi"], body.adm .ord .adm-acts .chip[data-act="selesai"] { box-shadow: var(--e-acc); }
+  body.adm .btn:active, body.adm .chip.pr-edit:active { box-shadow: inset 0 2px 4px rgba(0,0,0,.2); }
+  body.adm .chip:not([aria-pressed="true"]):not(.pr-edit):not(.cat-save), body.adm .cat-ib, body.adm .pr-sw, body.adm .pr-ico {
+    box-shadow: 0 1px 0 rgba(255,255,255,.9) inset, 0 1px 2px color-mix(in srgb, var(--ink) 7%, transparent);
+  }
+  body.adm .chip[aria-pressed="true"] { box-shadow: inset 0 2px 4px rgba(0,0,0,.35); }
+  body.adm .cat-ib:disabled { box-shadow: none; }
+
+  /* menu */
+  body.adm .nav-i[aria-pressed="true"] { box-shadow: var(--e-acc); }
+  body.adm .adm-mtop { box-shadow: 0 1px 0 color-mix(in srgb, var(--ink) 6%, transparent), 0 6px 16px -10px color-mix(in srgb, var(--ink) 25%, transparent); }
+  body.adm .adm-nav { box-shadow: 0 -6px 20px -12px color-mix(in srgb, var(--ink) 30%, transparent); }
+  body.adm .adm-toast { box-shadow: 0 12px 32px -8px rgba(0,0,0,.4); }
+
+  /* tombol simpan lengket: melayang di atas isi */
+  body.adm .adm-save .btn { box-shadow: var(--e-acc), 0 10px 24px -8px color-mix(in srgb, var(--ink) 30%, transparent); }
+
+  @media (min-width: 900px) {
+    /* panel isi: lapis paling atas, sidebar terlihat di belakangnya */
+    body.adm .adm-wrap { box-shadow: var(--e3); border-color: color-mix(in srgb, var(--ink) 8%, transparent); }
+    body.adm .nav-i[aria-pressed="true"] { position: relative; }
+  }
+  @media (prefers-reduced-motion: reduce) { body.adm .adm-row.pr, body.adm .cat, body.adm .ord { transition: none; } }
 </style>
