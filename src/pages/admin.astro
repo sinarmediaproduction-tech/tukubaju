@@ -1152,7 +1152,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <ul class="ord-items">${(o.order_items || []).map((i) => `<li><span>${i.qty}× ${esc(i.product_name)} <span class="adm-sub">${esc(i.color)} / ${esc(i.size)}</span></span><span>Rp${new Intl.NumberFormat('id-ID').format(i.price * i.qty)}</span></li>`).join('')}</ul>
               <div class="ord-total"><span>Total</span><strong>Rp${new Intl.NumberFormat('id-ID').format(total(o))}</strong></div>
               ${(() => { const u = profit(o); return u.has && o.status !== 'batal' ? `<div class="ord-total ord-profit"><span>Untung${u.missing ? ` <span class="adm-sub">(${u.missing} barang tanpa modal tidak dihitung)</span>` : ''}</span><strong class="${u.rp < 0 ? 'adm-bad' : 'adm-good'}">${rpS(u.rp)}</strong></div>` : ''; })()}
-              ${o.note ? `<p class="ord-note"><span class="adm-sub">Alamat:</span> ${esc(o.note)}</p>` : ''}
+              ${o.note ? `<p class="ord-note"><span class="adm-sub">Pengiriman:</span> ${esc(o.note)}</p>` : ''}
               <div class="adm-acts">${btns(o)}</div>
             </div>`).join('') : '<p class="empty">Belum ada pesanan di sini.</p>'}</div>`;
         $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };

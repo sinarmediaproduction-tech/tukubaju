@@ -42,9 +42,14 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         <h2 class="sum-title">Ringkasan</h2>
         <div class="sum-row"><span id="sumLabel">Total</span><strong id="sumTotal">Rp0</strong></div>
         <div class="addr">
+          <label for="nama">Nama penerima</label>
+          <input id="nama" name="name" type="text" maxlength="50" autocomplete="name" enterkeyhint="next" placeholder="Nama lengkap" />
+          <p class="addr-err" id="namaErr" role="alert" hidden>Isi nama penerima dulu ya.</p>
+        </div>
+        <div class="addr">
           <label for="addr">Alamat pengiriman</label>
-          <textarea id="addr" name="address" rows="3" maxlength="300" autocomplete="street-address" enterkeyhint="done"
-            placeholder="Nama penerima, jalan, RT/RW, kelurahan, kecamatan, kota, kode pos"></textarea>
+          <textarea id="addr" name="address" rows="3" maxlength="240" autocomplete="street-address" enterkeyhint="done"
+            placeholder="Jalan, RT/RW, kelurahan, kecamatan, kota, kode pos"></textarea>
           <p class="addr-err" id="addrErr" role="alert" hidden>Isi alamat pengiriman dulu ya, supaya pesananmu bisa diproses.</p>
         </div>
         <fieldset class="pay" id="payBox" hidden>
@@ -129,8 +134,23 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
       const ADDR_KEY = 'tk-addr-v1', ADDR_MIN = 10;
       const addrEl = $('addr');
-      try { addrEl.value = (localStorage.getItem(ADDR_KEY) || '').slice(0, 300); } catch {}  // ingat alamat terakhir
+      try { addrEl.value = (localStorage.getItem(ADDR_KEY) || '').slice(0, 240); } catch {}  // ingat alamat terakhir
       const addr = () => addrEl.value.trim().replace(/\n{3,}/g, '\n\n');
+      const NAMA_KEY = 'tk-nama-v1', NAMA_MIN = 2;
+      const namaEl = $('nama');
+      try { namaEl.value = (localStorage.getItem(NAMA_KEY) || '').slice(0, 50); } catch {}
+      const nama = () => namaEl.value.trim().replace(/\s+/g, ' ');
+      const lengkap = () => nama().length >= NAMA_MIN && addr().length >= ADDR_MIN;
+      // Nama & alamat wajib: tandai yang kosong, lalu arahkan ke yang pertama
+      const cekForm = () => {
+        const kurang = [[namaEl, 'namaErr', nama().length < NAMA_MIN], [addrEl, 'addrErr', addr().length < ADDR_MIN]]
+          .filter(([, , k]) => k);
+        for (const [el, err] of kurang) { $(err).hidden = false; el.setAttribute('aria-invalid', 'true'); }
+        if (!kurang.length) return true;
+        kurang[0][0].scrollIntoView({ block: 'center', behavior: 'smooth' });
+        kurang[0][0].focus({ preventScroll: true });
+        return false;
+      };
       let orderable = [], total = 0;
       let toCheckout = location.hash === '#checkout';  // datang dari tombol "Checkout Sekarang"
       let orderCode = window.tkOrder.code();
@@ -242,12 +262,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         const sig = JSON.stringify(orderable.map((r) => [r.id, r.q]));
         if (sentSig && sig !== sentSig) { orderCode = window.tkOrder.code(); sentSig = null; $('ordDone').hidden = true; }
         $('mbar').hidden = !orderable.length;
-        $('mbarBtn').textContent = addr().length >= ADDR_MIN ? 'Pesan via WhatsApp' : 'Isi alamat & pesan';
+        $('mbarBtn').textContent = lengkap() ? 'Pesan via WhatsApp' : 'Isi data & pesan';
         if (orderable.length) {
           const body = orderable.map((r, n) =>
             `${n + 1}. *${r.name}*\n   Warna: ${r.color} | Ukuran: ${r.size} | ${r.q} pcs\n   ${fmt(r.price)} x ${r.q} = ${fmt(r.price * r.q)}\n   ${location.origin}/produk/${r.slug}`).join('\n\n');
           const a = addr();
-          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nAlamat pengiriman:\n${a}\n${payment ? `\nMetode pembayaran: ${PAY_LABEL[payment]}\n` : ''}\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
+          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nNama: ${nama()}\nAlamat pengiriman:\n${a}\n${payment ? `\nMetode pembayaran: ${PAY_LABEL[payment]}\n` : ''}\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
           btn.href = `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
           btn.setAttribute('aria-disabled', 'false'); btn.removeAttribute('tabindex');
         } else {
@@ -258,6 +278,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       on(addrEl, 'input', () => {
         try { localStorage.setItem(ADDR_KEY, addrEl.value); } catch {}
         if (addr().length >= ADDR_MIN) { $('addrErr').hidden = true; addrEl.removeAttribute('aria-invalid'); }
+        setOrderLink();
+      });
+
+      on(namaEl, 'input', () => {
+        try { localStorage.setItem(NAMA_KEY, namaEl.value); } catch {}
+        if (nama().length >= NAMA_MIN) { $('namaErr').hidden = true; namaEl.removeAttribute('aria-invalid'); }
         setOrderLink();
       });
 
@@ -290,17 +316,11 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       on($('clearBtn'), 'click', () => { notices = []; cart.clear(); });
       on($('orderBtn'), 'click', (e) => {
         if (e.currentTarget.getAttribute('aria-disabled') === 'true') return e.preventDefault();
-        // Alamat wajib diisi sebelum pesan dibuka di WhatsApp
-        if (addr().length < ADDR_MIN) {
-          e.preventDefault();
-          $('addrErr').hidden = false; addrEl.setAttribute('aria-invalid', 'true');
-          addrEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
-          addrEl.focus({ preventScroll: true });
-          return;
-        }
+        // Nama & alamat wajib diisi sebelum pesan dibuka di WhatsApp
+        if (!cekForm()) return e.preventDefault();
         // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi).
         // Kode yang sama dikirim lagi aman: database mengabaikan kode yang sudah tercatat.
-        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', addr(), payment);
+        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', `${nama()}\n${addr()}`, payment);
         sentSig = JSON.stringify(orderable.map((r) => [r.id, r.q]));
         $('ordCode').textContent = orderCode;
         $('ordDone').hidden = false;
@@ -309,12 +329,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
       // Bar bawah di HP: total + tombol pesan selalu terlihat. Disembunyikan saat ringkasan aslinya tampak di layar.
       on($('mbarBtn'), 'click', () => {
-        if (addr().length < ADDR_MIN) {
-          $('addrErr').hidden = false; addrEl.setAttribute('aria-invalid', 'true');
-          addrEl.scrollIntoView({ block: 'center', behavior: 'smooth' });
-          addrEl.focus({ preventScroll: true });
-          return;
-        }
+        if (!cekForm()) return;
         $('orderBtn').click();
       });
       if ('IntersectionObserver' in window) {
@@ -385,6 +400,9 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .summary .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); pointer-events: none; }
   .cart .addr { display: grid; gap: 6px; }
   .cart .addr label { font-weight: 600; font-size: .88rem; }
+  .cart .addr input { width: 100%; min-height: var(--ctl-h); padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
+  .cart .addr input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); }
+  .cart .addr input[aria-invalid="true"] { border-color: #a3361f; }
   .cart .addr textarea { width: 100%; min-height: 84px; resize: vertical; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 400 16px/1.4 var(--font-body); }
   .cart .addr textarea:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); }
   .cart .addr textarea[aria-invalid="true"] { border-color: #a3361f; }
