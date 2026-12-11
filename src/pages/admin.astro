@@ -573,7 +573,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         $('#view').innerHTML = `
           <div class="adm-top"><h2>${ed.id ? 'Edit produk' : 'Produk baru'}</h2><button class="chip" id="back">← Kembali</button></div>
           <form id="pf" class="adm-form adm-card ed-cols" novalidate>
-            <div class="ed-col">
+            <div class="ed-col ed-data">
             <div class="adm-grid">
               <label>Nama produk<input name="name" value="${esc(f.name)}" required maxlength="120"></label>
               <label>Slug (alamat link)<input name="slug" value="${esc(f.slug)}" required pattern="[a-z0-9-]+"></label>
@@ -591,8 +591,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             </div>
             </div>
 
-            <div class="ed-col">
-            <fieldset class="adm-sec"><legend>Varian (ukuran × warna)</legend>
+            <fieldset class="adm-sec ed-var"><legend>Varian (ukuran × warna)</legend>
               <div class="adm-gen">
                 <input id="g-color" placeholder="Nama warna, mis. Hitam">
                 <input id="g-hex" type="color" value="#1f2937" aria-label="Kode warna">
@@ -605,13 +604,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <datalist id="sizes">${SIZES.map((s) => `<option value="${s}">`).join('')}</datalist>
             </fieldset>
 
-            <fieldset class="adm-sec"><legend>Foto (foto pertama jadi sampul)</legend>
+            <fieldset class="adm-sec ed-foto"><legend>Foto (foto pertama jadi sampul)</legend>
               <div id="ibox" class="i-grid"></div>
               <datalist id="colors"></datalist>
               <label class="chip adm-file">+ Tambah foto<input id="files" type="file" accept="image/*" multiple hidden></label>
               <p class="adm-sub">Setelah memilih foto, atur crop-nya dulu (bawaan 3:4, sama dengan tampilan kartu katalog). Foto lalu otomatis dikecilkan dan dikonversi ke WebP sebelum diupload. Foto berlabel “Baru” belum tersimpan: tekan Simpan untuk mengupload.</p>
             </fieldset>
-            </div>
 
             <div class="adm-save"><button class="btn" type="submit" id="save">Simpan</button></div>
           </form>`;
@@ -799,8 +797,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <label class="crp-zoom"><span>Zoom</span><input type="range" min="1" max="4" step="0.01" value="1" aria-label="Zoom"></label>
               <p class="adm-sub">Geser foto untuk mengatur posisi. Cubit atau pakai slider untuk zoom.</p>
               <div class="crp-acts">
-                <button type="button" class="chip" data-a="cancel">${total > 1 ? 'Lewati foto ini' : 'Batal'}</button>
-                ${total > 1 ? '<button type="button" class="chip" data-a="stop">Batalkan sisanya</button>' : ''}
+                <button type="button" class="chip" data-a="cancel">${total > 1 ? 'Lewati' : 'Batal'}</button>
+                ${total > 1 ? '<button type="button" class="chip" data-a="stop">Batal semua</button>' : ''}
                 <button type="button" class="chip" data-a="full">Tanpa crop</button>
                 <button type="button" class="btn" data-a="ok">Pakai crop</button>
               </div>
@@ -1868,4 +1866,125 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-row.pr .pr-ico { width: 36px; min-height: 36px; }
   .adm-row.pr .pr-ico svg { width: 17px; height: 17px; }
   @media (min-width: 720px) { .adm-row.pr, .pr-list .adm-row.pr { grid-template-columns: 84px minmax(0, 1fr); padding: 16px; } .adm-row.pr .adm-thumb { width: 84px; } }
+  /* =====================================================================
+     PERAPIAN JARAK & KESEIMBANGAN (paling akhir supaya menang atas aturan di atas)
+     Skala jarak: 4 / 8 / 12 / 16 / 24. Kartu daftar 16px (HP 14px), kartu form 20px (HP 16px).
+     Tinggi kontrol 44px, chip 40px (HP 36px). Sudut kartu 16px (HP 14px).
+     ===================================================================== */
+  body.adm { --r: 16px; --pad-item: 16px; --pad-form: 20px; --gap-list: 14px; --ctl: 44px; }
+  @media (max-width: 719px) { body.adm { --r: 14px; --pad-item: 14px; --pad-form: 16px; --gap-list: 12px; } }
+
+  /* judul halaman: sejajar tengah dengan tombolnya, jarak ke isi seragam */
+  body.adm .adm-top { align-items: center; margin-bottom: 20px; }
+  body.adm .adm-top h2 { line-height: 1.2; }
+  @media (max-width: 719px) { body.adm .adm-top { margin-bottom: 16px; } }
+
+  /* kontrol */
+  body.adm .adm-form input:not([type="checkbox"]):not([type="color"]), body.adm .adm-form select, body.adm .adm-row input, body.adm .adm-gen input:not([type="color"]) { min-height: var(--ctl); }
+  body.adm input[type="color"] { width: var(--ctl); height: var(--ctl); }
+  body.adm .adm-search, body.adm .st-sort { min-height: var(--ctl); }
+  body.adm .adm-top .btn, body.adm .adm-inline .btn, body.adm .adm-save .btn { min-height: var(--ctl); }
+  body.adm .adm-top .chip { min-height: var(--ctl); }
+
+  /* kartu: sudut dan isi seragam */
+  body.adm .adm-card, body.adm .adm-row, body.adm .st-prod, body.adm .adm-pay, body.adm .ord-report, body.adm .empty { border-radius: var(--r); }
+  body.adm .adm-card { padding: var(--pad-form); }
+  body.adm .adm-row { padding: 12px var(--pad-item); gap: 12px; }
+  body.adm .adm-row.pr, body.adm .pr-list .adm-row.pr { padding: var(--pad-item); }
+  body.adm .ord, body.adm .ord-report { padding: var(--pad-item); }
+  body.adm .adm-sets .adm-pay, body.adm .adm-opt { padding: var(--pad-form); gap: 14px; }
+  body.adm .st-head { padding: 12px var(--pad-item); }
+  body.adm .st-var { padding: 8px var(--pad-item); }
+  body.adm .st-card { padding: 14px var(--pad-item); }
+  @media (max-width: 719px) { body.adm .st-card { padding: 12px 14px; } body.adm .st-var { padding: 8px 12px; } body.adm .st-head { padding: 12px; } }
+
+  /* ritme vertikal: pencarian 12 -> filter 16 -> daftar */
+  body.adm .adm-search { margin-bottom: 12px; }
+  body.adm .adm-filters { margin-bottom: 16px; padding-bottom: 0; gap: 8px; }
+  body.adm .ord-filter { margin-bottom: 12px; }
+  body.adm .ord-help { margin: 0 0 16px; }
+  body.adm .ord-report, body.adm .st-stats { margin-bottom: 16px; }
+  body.adm .st-tools { margin-bottom: 12px; }
+  body.adm .adm-inline { margin-bottom: 16px; }
+  body.adm .adm-list, body.adm .st-list, body.adm .pr-list, body.adm .ord-list, body.adm .cat-list { gap: var(--gap-list); }
+  body.adm .st-stats { gap: var(--gap-list); }
+  @media (max-width: 719px) { body.adm .st-stats { gap: 8px; } }
+
+  /* beri jarak teks bantuan dari kontrol di atasnya lewat gap, bukan margin p */
+  body.adm .adm-sets p, body.adm .adm-opt p, body.adm .adm-sec p { margin: 0; }
+  body.adm .adm-sets .adm-pay .adm-sub { line-height: 1.45; }
+  body.adm .profit-hint { margin: -6px 0 0; }
+
+  /* kartu produk di HP: dua saklar sama lebar, lalu Edit + hapus selalu di baris sendiri (tidak lagi acak) */
+  @media (max-width: 559px) {
+    body.adm .adm-row.pr .pr-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding-top: 12px; }
+    body.adm .adm-row.pr .pr-end { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 44px; gap: 8px; margin-left: 0; }
+    body.adm .adm-row.pr .pr-sw, body.adm .adm-row.pr .chip.pr-edit { min-height: 40px; width: 100%; }
+    body.adm .adm-row.pr .pr-ico { width: 44px; min-height: 40px; }
+  }
+
+  /* stok: dua kolom tersusun rapat (tanpa lubang antar kartu yang tinggi-nya beda) */
+  @media (min-width: 720px) {
+    body.adm .st-list { display: block; columns: 420px; column-gap: var(--gap-list); }
+    body.adm .st-list .st-prod { break-inside: avoid; margin-bottom: var(--gap-list); }
+  }
+
+  /* editor produk */
+  body.adm .adm-form { gap: 16px; }
+  body.adm .adm-form .ed-col { gap: 16px; }
+  body.adm .adm-sec { padding: 16px; gap: 14px; }
+  body.adm .adm-sec legend { padding: 0 8px; }
+  @media (max-width: 719px) { body.adm .adm-form, body.adm .adm-form .ed-col { gap: 14px; } body.adm .adm-sec { padding: 12px; gap: 12px; } }
+  body.adm .adm-checks { gap: 12px 24px; }
+  body.adm .adm-form .v-act { font-weight: 500; font-size: .88rem; }
+  body.adm .adm-form .v-row .chip { width: 40px; min-height: 40px; padding: 0; }
+  body.adm .v-row { margin-bottom: 0; }
+  body.adm #vbox { display: grid; gap: 8px; }
+  body.adm .adm-gen { gap: 8px; padding-bottom: 14px; }
+  body.adm .adm-gen .chips { flex-basis: 100%; }
+  @media (min-width: 720px) {
+    body.adm .adm-form .v-head, body.adm .adm-form .v-row { grid-template-columns: 72px minmax(72px, 1fr) var(--ctl) minmax(96px, 1.3fr) 68px 64px 40px; gap: 8px; }
+    body.adm .adm-form .v-head span:nth-child(3) { text-align: center; }
+  }
+  @media (max-width: 719px) {
+    /* generator varian: nama warna | kode | stok dalam satu baris, ukuran di bawahnya, tombol penuh */
+    body.adm .adm-gen { display: grid; grid-template-columns: minmax(0, 1fr) var(--ctl) 76px; align-items: center; }
+    body.adm .adm-gen #g-color, body.adm .adm-gen #g-stock { width: 100%; }
+    body.adm .adm-gen .chips, body.adm .adm-gen #g-make { grid-column: 1 / -1; }
+    body.adm .adm-gen #g-make { width: 100%; }
+    /* baris varian: ukuran | warna | kode, harga | stok, aktif | hapus */
+    body.adm .v-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 76px; gap: 10px 8px; padding: 12px; border-radius: 12px; align-items: end; }
+    body.adm .v-row .f-price { grid-column: 1 / 3; }
+    body.adm .v-row .v-act { grid-column: 1 / 3; align-self: center; }
+    body.adm .v-row .chip { justify-self: end; align-self: center; }
+    body.adm .adm-form .v-row label.v-f { gap: 4px; }
+  }
+
+  /* foto */
+  body.adm .i-grid { gap: 12px; }
+  body.adm .i-item { gap: 8px; }
+  body.adm .i-btns { gap: 6px; }
+
+  /* desktop lebar: baris atas = data (kiri) + foto (kanan), varian selebar penuh di bawahnya.
+     Dua kolom atas hampir sama tinggi, dan baris varian yang berkolom banyak jadi lega. */
+  @media (min-width: 1100px) {
+    body.adm .adm-form.ed-cols { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 16px 24px; padding: 24px; align-items: start; }
+    body.adm .ed-cols .ed-data { grid-column: 1; grid-row: 1; }
+    body.adm .ed-cols .ed-foto { grid-column: 2; grid-row: 1; }
+    body.adm .ed-cols .ed-var { grid-column: 1 / -1; grid-row: 2; }
+    body.adm .ed-cols .adm-save { grid-column: 1 / -1; grid-row: 3; }
+    body.adm .adm-form .ed-var .v-head, body.adm .adm-form .ed-var .v-row { grid-template-columns: 96px minmax(96px, 1fr) var(--ctl) minmax(120px, 1.2fr) 88px 72px 40px; }
+    body.adm .ed-foto .i-grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  }
+  @media (min-width: 1500px) { body.adm .adm-form.ed-cols { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
+
+  /* pengaturan: kartu sejajar tinggi, legend satu gaya (termasuk "Optimasi foto lama") */
+  @media (min-width: 1100px) { body.adm .adm-form.adm-sets { align-items: stretch; } }
+  body.adm .adm-sets .adm-pay { align-content: start; }   /* kartu yang ikut meninggi tidak boleh melebarkan jarak antar baris */
+  body.adm .adm-opt { margin-top: 16px; }
+  @media (min-width: 720px) { body.adm .adm-save { display: flex; justify-content: flex-end; } }
+  body.adm .adm-opt legend { float: left; width: 100%; padding: 0; margin-bottom: 2px; font: 700 1rem var(--font-head); }
+  body.adm .adm-opt legend + * { clear: both; }
+  body.adm .adm-sets .bank-rows, body.adm .adm-sets .bank-row { gap: 10px; }
+  body.adm .adm-sets .adm-check { min-height: 32px; }
 </style>
