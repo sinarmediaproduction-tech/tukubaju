@@ -76,8 +76,7 @@ body:not(.adm) .card-img img { transition: transform .7s var(--ease); }
 }
 body:not(.adm) .card:active { transform: scale(.985); }
 
-/* Tab bawah: ikon aktif diberi alas lembut menggantikan garis di atas */
-body:not(.adm) .tabbar a[aria-current="page"]::before { display: none; }
+/* Tab bawah: ikon aktif diberi alas lembut */
 body:not(.adm) .tabbar a > svg, body:not(.adm) .tabbar .tab-ico { box-sizing: content-box; padding: 3px 14px; border-radius: 999px; transition: background-color .3s var(--ease); }
 body:not(.adm) .tabbar .tab-ico > svg { display: block; }
 body:not(.adm) .tabbar a[aria-current="page"] > :is(svg, .tab-ico) { background: color-mix(in srgb, var(--indigo) 11%, transparent); }

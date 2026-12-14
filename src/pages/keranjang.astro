@@ -388,12 +388,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .continue svg { width: 16px; height: 16px; stroke-width: 2; }
 
   /* Ringkasan menempel di atas tab bar (HP) */
-  .cart .summary {
-    position: sticky; bottom: calc(var(--tabbar-h) + var(--sab)); z-index: 5;
-    display: grid; gap: 10px; padding: 12px var(--gutter); margin-inline: calc(var(--gutter) * -1);
-    background: rgba(255,255,255,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line);
-  }
-  .cart .summary { scroll-margin-top: calc(var(--head-h, 56px) + 12px); }
+  .cart .summary { position: sticky; bottom: calc(var(--tabbar-h) + var(--sab)); z-index: 5; display: grid; gap: 10px; padding: 12px var(--gutter); margin-inline: calc(var(--gutter) * -1); background: rgba(255,255,255,.96); backdrop-filter: blur(12px); border-top: 1px solid var(--line); scroll-margin-top: calc(var(--head-h, 56px) + 12px); }
   .cart .sum-title { display: none; font-size: 1.05rem; margin: 0; }
   .cart .sum-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: .92rem; }
   .cart .sum-row strong { font-family: var(--font-head); font-size: 1.2rem; }
