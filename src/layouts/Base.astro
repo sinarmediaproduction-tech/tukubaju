@@ -8,6 +8,8 @@ import { accentCss } from '../lib/theme';
 interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; canonical?: string; noindex?: boolean; }
 const { title, description, image, tabbar = true, canonical, noindex = false } = Astro.props;
 const s = await getSettings();
+const ads = { px: s.meta_pixel_id, tag: s.google_tag_id, label: s.google_ads_label };
+const adsOn = Boolean(ads.px || ads.tag || ads.label);
 const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
 const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
 const path = Astro.url.pathname;
@@ -80,6 +82,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
             if (cur && cur.q >= cap) return { ok: false, reason: 'max', q: cur.q };
             const qty = Math.min(next, cap);
             write(cur ? items.map((i) => (i.v === v ? { v, q: qty } : i)) : [...items, { v, q: qty }]);
+            try { window.tkAds?.cart(v, qty - (cur ? cur.q : 0)); } catch {}
             return { ok: true, q: qty };
           },
           setQty(v, q) {
@@ -114,6 +117,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           },
           // items: [{v: id varian, q: jumlah}]. Gagal diam-diam: pesan WhatsApp tetap jalan.
           send(code, items, source, note, payment) {
+            try { window.tkAds?.lead(code, source); } catch {}
             try {
               fetch('/pesan', {
                 method: 'POST', keepalive: true,
@@ -125,6 +129,62 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
         };
       })();
     </script>
+    {adsOn && <script is:inline define:vars={{ ads }}>
+      // Meta Pixel & Google tag. Perangkat admin (tk-no-visit) tidak dilacak.
+      (() => {
+        if (window.__tkAds) return;
+        window.__tkAds = true;
+        try { if (localStorage.getItem('tk-no-visit')) return; } catch {}
+        const load = (src) => { const e = document.createElement('script'); e.async = true; e.src = src; document.head.appendChild(e); };
+        if (ads.px) {
+          const f = window.fbq = function () { f.callMethod ? f.callMethod.apply(f, arguments) : f.queue.push(arguments); };
+          window._fbq = f; f.push = f; f.loaded = true; f.version = '2.0'; f.queue = [];
+          f.disablePushState = true; // PageView dikirim sendiri di bawah supaya tidak dobel
+          load('https://connect.facebook.net/en_US/fbevents.js');
+          f('init', ads.px);
+        }
+        const gid = ads.tag || (ads.label && ads.label.split('/')[0]);
+        if (gid) {
+          window.dataLayer = window.dataLayer || [];
+          window.gtag = function () { window.dataLayer.push(arguments); };
+          gtag('js', new Date());
+          gtag('config', gid, { send_page_view: false });
+          const aw = ads.label && ads.label.split('/')[0];
+          if (aw && aw !== gid) gtag('config', aw, { send_page_view: false });
+          load('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gid));
+        }
+        const track = (meta, google, m = {}, g = {}) => {
+          try { if (window.fbq) fbq('track', meta, m); if (window.gtag && google) gtag('event', google, g); } catch {}
+        };
+        const item = (id, name, price, q) => [
+          { content_type: 'product', content_ids: [id], content_name: name, currency: 'IDR', value: price * q },
+          { currency: 'IDR', value: price * q, items: [{ item_id: id, item_name: name, price, quantity: q }] },
+        ];
+        document.addEventListener('astro:page-load', () => {
+          track('PageView', 'page_view', {}, { page_location: location.href, page_title: document.title });
+          const ld = document.querySelector('script[type="application/ld+json"]');
+          if (!ld || !location.pathname.startsWith('/produk/')) return;
+          try {
+            const p = JSON.parse(ld.textContent);
+            const [m, g] = item(location.pathname.split('/')[2], p.name, p.offers.lowPrice, 1);
+            track('ViewContent', 'view_item', m, g);
+          } catch {}
+        });
+        // Dipanggil dari tkCart.add dan tkOrder.send
+        window.tkAds = {
+          cart(id, q) {
+            const r = window.tkCart.info().find((x) => x.id === id);
+            if (r) track('AddToCart', 'add_to_cart', ...item(r.slug, r.name, r.price, q));
+          },
+          lead(code, source) {
+            if (sessionStorage.getItem('tk-lead') === code) return; // ketuk ulang tidak dihitung dua kali
+            try { sessionStorage.setItem('tk-lead', code); } catch {}
+            track('Lead', 'generate_lead', { content_category: source }, { method: 'whatsapp' });
+            if (ads.label && window.gtag) gtag('event', 'conversion', { send_to: ads.label, transaction_id: code });
+          },
+        };
+      })();
+    </script>}
     <script is:inline>
       // Perlindungan foto (penghalang ringan): menu klik kanan / tahan lama di foto, dan seret-lepas foto, dimatikan.
       // Foto tetap bisa tampil dan dibagikan lewat tombol "Share" milik toko.
@@ -172,6 +232,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
         <span class="foot-copy">© {new Date().getFullYear()} {s.store_name} by <a class="foot-credit" href="https://tukubaju.web.id/jasa-website">Sinarmedia</a></span>
         {s.store_address && <address class="foot-addr">{s.store_address}</address>}
         <nav aria-label="Tautan footer">
+          <a href="/privasi">Privasi</a>
           {s.instagram_url && <a href={s.instagram_url} target="_blank" rel="noopener">Instagram</a>}
           <button type="button" class="linkbtn" id="installBtn" hidden>Pasang aplikasi</button>
         </nav>

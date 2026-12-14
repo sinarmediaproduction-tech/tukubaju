@@ -66,6 +66,9 @@ export type Settings = {
   payment_note: string | null;
   hero_slides: HeroSlide[];
   hero_interval: number;
+  meta_pixel_id: string | null;
+  google_tag_id: string | null;
+  google_ads_label: string | null;
 };
 export type HeroSlide = { title: string; subtitle: string };
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
@@ -168,6 +171,9 @@ async function loadSettings(ver: string | null): Promise<Settings> {
       // Kolom teks beranda bisa belum ada kalau migrasi 2026-12-13_hero_slides.sql belum dijalankan
       hero_slides: cleanHero(data.hero_slides),
       hero_interval: Math.min(15, Math.max(3, Number(data.hero_interval) || 5)),
+      meta_pixel_id: /^\d{8,20}$/.test(data.meta_pixel_id ?? '') ? data.meta_pixel_id : null,
+      google_tag_id: /^(G|AW)-[A-Z0-9]{6,20}$/.test(data.google_tag_id ?? '') ? data.google_tag_id : null,
+      google_ads_label: /^AW-\d{6,20}\/[\w-]{6,60}$/.test(data.google_ads_label ?? '') ? data.google_ads_label : null,
     } as Settings;
     settingsCache = { at: Date.now(), ver, value };
     return value;
@@ -186,5 +192,8 @@ async function loadSettings(ver: string | null): Promise<Settings> {
     payment_note: null,
     hero_slides: DEFAULT_HERO_SLIDES,
     hero_interval: 5,
+    meta_pixel_id: null,
+    google_tag_id: null,
+    google_ads_label: null,
   };
 }

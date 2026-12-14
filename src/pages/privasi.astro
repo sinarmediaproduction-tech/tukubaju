@@ -1,0 +1,20 @@
+---
+import Base from '../layouts/Base.astro';
+import { getSettings } from '../lib/supabase';
+
+const s = await getSettings();
+---
+<Base title="Kebijakan privasi">
+  <article class="wrap" style="max-width: 640px; padding-block: 24px 48px">
+    <h1>Kebijakan privasi</h1>
+    <p>Halaman ini menjelaskan data yang dipakai {s.store_name} saat kamu membuka toko ini.</p>
+    <h2>Data pesanan</h2>
+    <p>Nama, alamat, dan isi pesanan yang kamu tulis dipakai untuk memproses pesanan dan dikirim lewat WhatsApp.</p>
+    <h2>Statistik kunjungan</h2>
+    <p>Kami mencatat halaman yang dibuka, jenis perangkat, asal kunjungan, dan perkiraan kota dengan nomor acak di perangkatmu. Alamat IP tidak disimpan. Catatan disimpan sekitar 90 hari.</p>
+    <h2>Iklan</h2>
+    <p>Toko ini bisa memakai Meta Pixel dan Google tag untuk mengukur hasil iklan. Keduanya memakai cookie dan mengirim data aktivitas (misalnya produk yang dilihat) ke Meta atau Google. Kamu bisa membatasinya lewat pengaturan iklan akun Meta/Google atau dengan menghapus dan memblokir cookie di browser.</p>
+    <h2>Pertanyaan</h2>
+    <p>Hubungi kami lewat <a href={`https://wa.me/${s.whatsapp_number}`}>WhatsApp</a> kalau ingin bertanya atau meminta datamu dihapus.</p>
+  </article>
+</Base>

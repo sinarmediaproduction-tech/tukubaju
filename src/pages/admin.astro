@@ -1771,7 +1771,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const { data: s, error } = await sb.from('store_settings').select('*').eq('id', 1).single();
         if (state.tab !== 'pengaturan') return; // sudah pindah tab selagi memuat
         if (error) { $('#view').innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
-        const SECS = [['set-profil', 'Profil toko'], ['set-tampilan', 'Tampilan'], ['set-beranda', 'Teks beranda'], ['set-bayar', 'Pembayaran'], ['set-rawat', 'Perawatan']];
+        const ADS = [
+          ['meta_pixel_id', 'ID Meta Pixel', '123456789012345', /^\d{8,20}$/],
+          ['google_tag_id', 'ID Google tag', 'G-XXXXXXXXXX atau AW-123456789', /^(G|AW)-[A-Z0-9]{6,20}$/],
+          ['google_ads_label', 'Label konversi Google Ads', 'AW-123456789/AbCdEfGhIj', /^AW-\d{6,20}\/[\w-]{6,60}$/],
+        ];
+        const SECS = [['set-profil', 'Profil toko'], ['set-tampilan', 'Tampilan'], ['set-beranda', 'Teks beranda'], ['set-bayar', 'Pembayaran'], ['set-iklan', 'Iklan'], ['set-rawat', 'Perawatan']];
         const head = (i, t, d) => `<header class="set-h"><span class="set-no">${String(i).padStart(2, '0')} /</span><div><h3>${t}</h3><p class="adm-sub">${d}</p></div></header>`;
         $('#view').innerHTML = `
           <div class="adm-top"><div><h2>Pengaturan toko</h2><p class="adm-desc">Identitas toko, tampilan, teks beranda, dan metode pembayaran di checkout.</p></div></div>
@@ -1827,6 +1832,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                 <div class="set-row"><div class="set-k"><label for="sNote">Catatan pembayaran</label><p>Opsional, ikut di pesan WhatsApp.</p></div><div class="set-v"><textarea id="sNote" name="payment_note" rows="3" maxlength="300" placeholder="Mis. Transfer maksimal 1x24 jam setelah dikonfirmasi.">${esc(s.payment_note || '')}</textarea></div></div>
               </section>
 
+              <section class="set-card" id="set-iklan">
+                ${head(5, 'Iklan', 'Meta Pixel & Google tag untuk mengukur hasil iklan. Kosongkan kalau tidak dipakai.')}
+                ${'meta_pixel_id' in s ? ADS.map(([k, label, ph]) => `<div class="set-row"><div class="set-k"><label for="s_${k}">${label}</label></div><div class="set-v"><input id="s_${k}" name="${k}" value="${esc(s[k] || '')}" placeholder="${ph}" autocomplete="off" spellcheck="false"></div></div>`).join('') : '<p class="adm-err">Jalankan supabase/migrations/2026-12-18_ads.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+              </section>
+
               <div class="set-bar" id="setBar" hidden>
                 <span class="set-bar-t"><i aria-hidden="true"></i>Ada perubahan yang belum disimpan</span>
                 <button type="button" class="chip" id="setUndo">Batalkan</button>
@@ -1835,7 +1845,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             </form>
 
             <section class="set-card" id="set-rawat">
-              ${head(5, 'Perawatan', 'Alat sekali jalan. Tidak mengubah pengaturan di atas.')}
+              ${head(6, 'Perawatan', 'Alat sekali jalan. Tidak mengubah pengaturan di atas.')}
               <div class="set-row"><div class="set-k"><span class="set-l">Optimasi foto lama</span><p >Foto yang diunggah sekarang sudah otomatis dikecilkan dan diubah ke WebP. Tombol ini merapikan foto produk lama yang belum punya versi kecil (thumbnail): dikecilkan maks. 1200px, diubah ke WebP, dan dibuatkan thumbnail 480px untuk katalog. Gratis, diproses di browser ini. Foto yang sudah dioptimalkan dilewati, jadi aman dijalankan berulang. Biarkan halaman ini terbuka sampai selesai.</p></div>
                 <div class="set-v"><button type="button" class="btn" id="optBtn">Optimalkan foto lama</button><p class="adm-sub set-note" id="optOut" role="status" aria-live="polite"></p></div></div>
             </section>
@@ -1939,7 +1949,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (ig && !/^https?:\/\//i.test(ig)) ig = 'https://' + ig.replace(/^\/+/, '');
           const acc = safeAccent(f.get('accent_color'));
           const btn = $('#setSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
+          const adsVal = {};
+          for (const [k, label, , re] of ADS) {
+            const v = String(f.get(k) || '').trim();
+            if (v && !re.test(v)) { toast(`Format ${label} belum benar`, true); btn.disabled = false; btn.textContent = 'Simpan perubahan'; return; }
+            adsVal[k] = v || null;
+          }
           const { error } = await sb.from('store_settings').update({
+            ...('meta_pixel_id' in s ? adsVal : {}),
             store_name: name, whatsapp_number: wa,
             instagram_url: ig || null,
             ...('store_address' in s ? { store_address: (f.get('store_address') || '').trim().slice(0, 200) || null } : {}),
@@ -1954,6 +1971,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (error) return;
           // Tampilkan nilai yang benar-benar tersimpan, lalu jadikan patokan baru
           $('#sWa').value = wa; $('#sIg').value = ig; waSync();
+          if ('meta_pixel_id' in s) for (const [k] of ADS) $('#s_' + k).value = adsVal[k] || '';
           if ('accent_color' in s) savedAccent = acc;
           base = snap(); track();
         };
