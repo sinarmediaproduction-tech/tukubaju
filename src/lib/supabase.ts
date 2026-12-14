@@ -69,6 +69,8 @@ export type Settings = {
   meta_pixel_id: string | null;
   google_tag_id: string | null;
   google_ads_label: string | null;
+  gtm_id: string | null;
+  gsc_verification: string | null;
 };
 export type HeroSlide = { title: string; subtitle: string };
 export const DEFAULT_HERO_SLIDES: HeroSlide[] = [
@@ -174,6 +176,9 @@ async function loadSettings(ver: string | null): Promise<Settings> {
       meta_pixel_id: /^\d{8,20}$/.test(data.meta_pixel_id ?? '') ? data.meta_pixel_id : null,
       google_tag_id: /^(G|AW)-[A-Z0-9]{6,20}$/.test(data.google_tag_id ?? '') ? data.google_tag_id : null,
       google_ads_label: /^AW-\d{6,20}\/[\w-]{6,60}$/.test(data.google_ads_label ?? '') ? data.google_ads_label : null,
+      // Kolom baru bisa belum ada kalau migrasi 2026-12-19_google_integration.sql belum dijalankan
+      gtm_id: /^GTM-[A-Z0-9]{4,12}$/.test(data.gtm_id ?? '') ? data.gtm_id : null,
+      gsc_verification: /^[A-Za-z0-9_-]{20,100}$/.test(data.gsc_verification ?? '') ? data.gsc_verification : null,
     } as Settings;
     settingsCache = { at: Date.now(), ver, value };
     return value;
@@ -195,5 +200,7 @@ async function loadSettings(ver: string | null): Promise<Settings> {
     meta_pixel_id: null,
     google_tag_id: null,
     google_ads_label: null,
+    gtm_id: null,
+    gsc_verification: null,
   };
 }

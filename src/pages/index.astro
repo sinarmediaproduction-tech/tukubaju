@@ -16,8 +16,23 @@ const interval = settings.hero_interval * 1000;
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
 // max-age=10 membuat hasil prefetch bisa dipakai browser (Safari tidak punya prefetch bawaan).
 Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
+// Data terstruktur toko & situs untuk Google (nama, logo, tautan Instagram)
+const origin = Astro.url.origin;
+const siteLd = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    { '@type': 'WebSite', '@id': `${origin}/#website`, url: `${origin}/`, name: settings.store_name, inLanguage: 'id-ID' },
+    {
+      '@type': 'OnlineStore', '@id': `${origin}/#store`, url: `${origin}/`, name: settings.store_name,
+      logo: `${origin}/icon-512.png`, image: `${origin}/icon-512.png`,
+      ...(settings.store_address ? { address: { '@type': 'PostalAddress', streetAddress: settings.store_address, addressCountry: 'ID' } } : {}),
+      ...(settings.instagram_url ? { sameAs: [settings.instagram_url] } : {}),
+    },
+  ],
+};
 ---
 <Base>
+  <script is:inline type="application/ld+json" set:html={JSON.stringify(siteLd).replace(/</g, '\\u003c')}></script>
   <section class="wrap">
     <div class="hero" data-interval={interval}>
       <div class="hero-slides" aria-live="off">

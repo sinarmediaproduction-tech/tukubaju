@@ -1775,8 +1775,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           ['meta_pixel_id', 'ID Meta Pixel', '123456789012345', /^\d{8,20}$/],
           ['google_tag_id', 'ID Google tag', 'G-XXXXXXXXXX atau AW-123456789', /^(G|AW)-[A-Z0-9]{6,20}$/],
           ['google_ads_label', 'Label konversi Google Ads', 'AW-123456789/AbCdEfGhIj', /^AW-\d{6,20}\/[\w-]{6,60}$/],
+          ['gtm_id', 'ID Google Tag Manager', 'GTM-XXXXXXX', /^GTM-[A-Z0-9]{4,12}$/],
+          ['gsc_verification', 'Kode verifikasi Search Console', 'isi bagian content="…" dari meta tag', /^[A-Za-z0-9_-]{20,100}$/],
         ];
-        const SECS = [['set-profil', 'Profil toko'], ['set-tampilan', 'Tampilan'], ['set-beranda', 'Teks beranda'], ['set-bayar', 'Pembayaran'], ['set-iklan', 'Iklan'], ['set-rawat', 'Perawatan']];
+        const SECS = [['set-profil', 'Profil toko'], ['set-tampilan', 'Tampilan'], ['set-beranda', 'Teks beranda'], ['set-bayar', 'Pembayaran'], ['set-iklan', 'Iklan & Google'], ['set-rawat', 'Perawatan']];
         const head = (i, t, d) => `<header class="set-h"><span class="set-no">${String(i).padStart(2, '0')} /</span><div><h3>${t}</h3><p class="adm-sub">${d}</p></div></header>`;
         $('#view').innerHTML = `
           <div class="adm-top"><div><h2>Pengaturan toko</h2><p class="adm-desc">Identitas toko, tampilan, teks beranda, dan metode pembayaran di checkout.</p></div></div>
@@ -1833,8 +1835,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               </section>
 
               <section class="set-card" id="set-iklan">
-                ${head(5, 'Iklan', 'Meta Pixel & Google tag untuk mengukur hasil iklan. Kosongkan kalau tidak dipakai.')}
-                ${'meta_pixel_id' in s ? ADS.map(([k, label, ph]) => `<div class="set-row"><div class="set-k"><label for="s_${k}">${label}</label></div><div class="set-v"><input id="s_${k}" name="${k}" value="${esc(s[k] || '')}" placeholder="${ph}" autocomplete="off" spellcheck="false"></div></div>`).join('') : '<p class="adm-err">Jalankan supabase/migrations/2026-12-18_ads.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
+                ${head(5, 'Iklan & Google', 'Meta Pixel, Google Tag Manager, Google tag, dan verifikasi Search Console. Kalau ID Google Tag Manager diisi, ID Google tag dan label konversi di sini diabaikan (atur GA4 & Google Ads di dalam GTM). Kosongkan yang tidak dipakai.')}
+                ${'meta_pixel_id' in s ? ADS.filter(([k]) => k in s).map(([k, label, ph]) => `<div class="set-row"><div class="set-k"><label for="s_${k}">${label}</label></div><div class="set-v"><input id="s_${k}" name="${k}" value="${esc(s[k] || '')}" placeholder="${ph}" autocomplete="off" spellcheck="false"></div></div>`).join('') + ('gtm_id' in s ? '' : '<p class="adm-err">Untuk Google Tag Manager dan Search Console, jalankan supabase/migrations/2026-12-19_google_integration.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>') : '<p class="adm-err">Jalankan supabase/migrations/2026-12-18_ads.sql lalu 2026-12-19_google_integration.sql di Supabase > SQL Editor, lalu muat ulang halaman ini.</p>'}
               </section>
 
               <div class="set-bar" id="setBar" hidden>
@@ -1956,7 +1958,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             adsVal[k] = v || null;
           }
           const { error } = await sb.from('store_settings').update({
-            ...('meta_pixel_id' in s ? adsVal : {}),
+            ...Object.fromEntries(Object.entries(adsVal).filter(([k]) => k in s)),
             store_name: name, whatsapp_number: wa,
             instagram_url: ig || null,
             ...('store_address' in s ? { store_address: (f.get('store_address') || '').trim().slice(0, 200) || null } : {}),
@@ -1971,7 +1973,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (error) return;
           // Tampilkan nilai yang benar-benar tersimpan, lalu jadikan patokan baru
           $('#sWa').value = wa; $('#sIg').value = ig; waSync();
-          if ('meta_pixel_id' in s) for (const [k] of ADS) $('#s_' + k).value = adsVal[k] || '';
+          for (const [k] of ADS) { const el = $('#s_' + k); if (el) el.value = adsVal[k] || ''; }
           if ('accent_color' in s) savedAccent = acc;
           base = snap(); track();
         };

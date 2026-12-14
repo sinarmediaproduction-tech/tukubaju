@@ -8,8 +8,8 @@ import { accentCss } from '../lib/theme';
 interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; canonical?: string; noindex?: boolean; }
 const { title, description, image, tabbar = true, canonical, noindex = false } = Astro.props;
 const s = await getSettings();
-const ads = { px: s.meta_pixel_id, tag: s.google_tag_id, label: s.google_ads_label };
-const adsOn = Boolean(ads.px || ads.tag || ads.label);
+const ads = { px: s.meta_pixel_id, tag: s.google_tag_id, label: s.google_ads_label, gtm: s.gtm_id };
+const adsOn = Boolean(ads.px || ads.tag || ads.label || ads.gtm);
 const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
 const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
 const path = Astro.url.pathname;
@@ -28,6 +28,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
     <meta name="theme-color" content="#f6f7f9" />
     <title>{pageTitle}</title>
     <meta name="description" content={desc} />
+    {s.gsc_verification && <meta name="google-site-verification" content={s.gsc_verification} />}
     <meta property="og:title" content={pageTitle} />
     <meta property="og:description" content={desc} />
     <meta property="og:type" content="website" />
@@ -130,7 +131,9 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
       })();
     </script>
     {adsOn && <script is:inline define:vars={{ ads }}>
-      // Meta Pixel & Google tag. Perangkat admin (tk-no-visit) tidak dilacak.
+      // Meta Pixel, Google Tag Manager, & Google tag. Perangkat admin (tk-no-visit) tidak dilacak.
+      // Kalau GTM diisi, GTM yang memegang semua tag Google (GA4, Google Ads): event dikirim lewat dataLayer
+      // dan gtag.js tidak dimuat, supaya tidak terhitung dobel.
       (() => {
         if (window.__tkAds) return;
         window.__tkAds = true;
@@ -143,7 +146,13 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           load('https://connect.facebook.net/en_US/fbevents.js');
           f('init', ads.px);
         }
-        const gid = ads.tag || (ads.label && ads.label.split('/')[0]);
+        const gtm = ads.gtm;
+        if (gtm) {
+          window.dataLayer = window.dataLayer || [];
+          window.dataLayer.push({ 'gtm.start': Date.now(), event: 'gtm.js' });
+          load('https://www.googletagmanager.com/gtm.js?id=' + encodeURIComponent(gtm));
+        }
+        const gid = gtm ? null : (ads.tag || (ads.label && ads.label.split('/')[0]));
         if (gid) {
           window.dataLayer = window.dataLayer || [];
           window.gtag = function () { window.dataLayer.push(arguments); };
@@ -154,7 +163,15 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           load('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gid));
         }
         const track = (meta, google, m = {}, g = {}) => {
-          try { if (window.fbq) fbq('track', meta, m); if (window.gtag && google) gtag('event', google, g); } catch {}
+          try {
+            if (window.fbq) fbq('track', meta, m);
+            if (!google) return;
+            if (gtm) {
+              // Pola resmi GA4 untuk e-commerce: kosongkan ecommerce dulu agar data event lama tidak terbawa
+              if (g.items) { dataLayer.push({ ecommerce: null }); dataLayer.push({ event: google, ecommerce: g }); }
+              else dataLayer.push({ event: google, ...g });
+            } else if (window.gtag) gtag('event', google, g);
+          } catch {}
         };
         const item = (id, name, price, q) => [
           { content_type: 'product', content_ids: [id], content_name: name, currency: 'IDR', value: price * q },
@@ -179,8 +196,8 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           lead(code, source) {
             if (sessionStorage.getItem('tk-lead') === code) return; // ketuk ulang tidak dihitung dua kali
             try { sessionStorage.setItem('tk-lead', code); } catch {}
-            track('Lead', 'generate_lead', { content_category: source }, { method: 'whatsapp' });
-            if (ads.label && window.gtag) gtag('event', 'conversion', { send_to: ads.label, transaction_id: code });
+            track('Lead', 'generate_lead', { content_category: source }, gtm ? { method: 'whatsapp', transaction_id: code } : { method: 'whatsapp' });
+            if (!gtm && ads.label && window.gtag) gtag('event', 'conversion', { send_to: ads.label, transaction_id: code });
           },
         };
       })();
@@ -199,6 +216,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
     </script>
   </head>
   <body class:list={[{ 'has-tabbar': tabbar }]}>
+    {ads.gtm && <noscript><iframe src={`https://www.googletagmanager.com/ns.html?id=${ads.gtm}`} height="0" width="0" style="display:none;visibility:hidden" title="Google Tag Manager"></iframe></noscript>}
     <header class="site-head">
       <div class="wrap">
         <a class="brand" href="/" data-astro-prefetch="viewport">{s.store_name}</a>

@@ -593,3 +593,8 @@ alter table public.store_settings
   add column if not exists meta_pixel_id    text,
   add column if not exists google_tag_id    text,
   add column if not exists google_ads_label text;
+
+-- Integrasi Google: ID Google Tag Manager & kode verifikasi Search Console (Admin > Pengaturan > Iklan & Google).
+alter table public.store_settings
+  add column if not exists gtm_id           text,
+  add column if not exists gsc_verification text;
