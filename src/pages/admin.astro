@@ -138,7 +138,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         return b;
       };
       // Posisi halaman disimpan di URL (#pesanan, #produk/<id>) supaya F5 tetap di halaman yang sama.
-      const ADM_TABS = ['dashboard', 'pesanan', 'produk', 'stok', 'kategori', 'pengaturan'];
+      const ADM_TABS = ['dashboard', 'pesanan', 'pengunjung', 'produk', 'stok', 'kategori', 'pengaturan'];
       const hashNav = () => {
         let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch { /* hash rusak: pakai bawaan */ }
         const [t, sub] = h.split('/');
@@ -217,6 +217,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const { data: adm, error } = await sb.from('admins').select('user_id').eq('user_id', session.user.id).maybeSingle();
         if (error || !adm) return renderLogin(error ? errMsg(error) : 'Akun ini belum terdaftar sebagai admin. Jalankan bagian "Jadikan akun Anda admin" di supabase/admin.sql.', session.user);
         await loadAll();
+        try { localStorage.setItem('tk-no-visit', '1'); } catch { /* abaikan */ }  // kunjungan pemilik tidak dicatat
         renderShell();
       }
 
@@ -247,6 +248,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <span class="nav-g" aria-hidden="true">01 / <b>Toko</b></span>
               <button type="button" class="nav-i" data-tab="dashboard" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="1.6"/><rect x="13" y="4" width="7" height="5" rx="1.6"/><rect x="13" y="11" width="7" height="9" rx="1.6"/><rect x="4" y="15" width="7" height="5" rx="1.6"/></svg><span>Ringkasan</span></button>
               <button type="button" class="nav-i" data-tab="pesanan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/></svg><span>Pesanan</span><span class="ord-badge" id="ordBadge" hidden></span></button>
+              <button type="button" class="nav-i" data-tab="pengunjung" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c0-3.2 2.5-5.2 5.5-5.2s5.5 2 5.5 5.2M16 5.8a3 3 0 0 1 0 5.6M17.5 14.2c2 .6 3.3 2.3 3.3 4.8"/></svg><span>Pengunjung</span></button>
               <span class="nav-g" aria-hidden="true">02 / <b>Katalog</b></span>
               <button type="button" class="nav-i" data-tab="produk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg><span>Produk</span></button>
               <button type="button" class="nav-i" data-tab="stok" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/></svg><span>Stok</span></button>
@@ -290,7 +292,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       // Pilihan filter ikut bertahan saat F5 (hanya selama tab browser ini terbuka)
       const UI_KEY = 'tk-adm-ui-v1';
       window.addEventListener('pagehide', () => {
-        try { sessionStorage.setItem(UI_KEY, JSON.stringify({ of: ordFilter.v, om: ordMonth.v, dr: dashRange.v, pf: state.f || 'semua' })); } catch { /* abaikan */ }
+        try { sessionStorage.setItem(UI_KEY, JSON.stringify({ of: ordFilter.v, om: ordMonth.v, dr: dashRange.v, vr: visitRange.v, pf: state.f || 'semua' })); } catch { /* abaikan */ }
       });
       function restoreUi() {
         try {
@@ -299,6 +301,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           if (['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].includes(u.of)) ordFilter.v = u.of;
           if (/^\d{4}-\d{2}$/.test(u.om)) ordMonth.v = u.om;
           if ([7, 30, 90].includes(u.dr)) dashRange.v = u.dr;
+          if ([1, 7, 30, 90].includes(u.vr)) visitRange.v = u.vr;
           if (['semua', 'tayang', 'draft', 'habis'].includes(u.pf)) state.f = u.pf;
         } catch { /* data rusak: pakai bawaan */ }
       }
@@ -314,7 +317,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         setHash(tab);
         markTab(tab);
         if (changed) { state.animNext = true; topNow(); }   // halaman baru mulai dari atas, dengan animasi masuk
-        ({ dashboard: renderDash, pesanan: renderOrders, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
+        ({ dashboard: renderDash, pesanan: renderOrders, pengunjung: renderVisits, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
       // ---------------------------------------------------------------- produk: daftar
@@ -1551,6 +1554,95 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         };
       }
 
+      // ---------------------------------------------------------------- pengunjung
+      const VISIT_PAGE = 50;
+      const visitRange = { v: 7 };
+      let visitShown = VISIT_PAGE;
+      const PAGE_NAMES = { '/': 'Beranda', '/katalog': 'Katalog', '/keranjang': 'Keranjang', '/jasa-website': 'Jasa website' };
+      const pageName = (path) => {
+        if (PAGE_NAMES[path]) return PAGE_NAMES[path];
+        const slug = path.replace('/produk/', '');
+        return state.products.find((p) => p.slug === slug)?.name || slug;
+      };
+      const visitBars = (title, rows, unit, label = (n) => n) => {
+        const max = Math.max(1, ...rows.map((r) => r.n));
+        return `<section class="adm-card dash-sec" aria-label="${title}"><div class="dash-h"><strong>${title}</strong><span class="adm-sub">${unit}</span></div>
+          ${rows.length ? `<ul class="dash-list">${rows.map((r) => `
+            <li class="dash-row"><span class="dash-main"><strong>${esc(label(r.name))}</strong><span class="dash-bar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(r.n / max * 100))}%"></i></span></span><b>${r.n}</b></li>`).join('')}</ul>`
+            : '<p class="empty">Belum ada data.</p>'}</section>`;
+      };
+      async function renderVisits({ more = false } = {}) {
+        const view = $('#view');
+        if (!more) visitShown = VISIT_PAGE;
+        if (!view.querySelector('.vis')) view.innerHTML = skel(4);
+        const today = new Date(); today.setHours(0, 0, 0, 0);
+        const since = new Date(today); since.setDate(since.getDate() - (visitRange.v - 1));
+        const [stats, log] = await Promise.all([
+          // origRpc: hanya membaca, jadi tidak perlu membersihkan cache halaman toko
+          origRpc('visit_stats', { p_since: since.toISOString(), p_today: today.toISOString(), p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta' }),
+          sb.from('visits').select('id, created_at, visitor_id, path, source, device, browser, os, city', { count: 'exact' })
+            .gte('created_at', since.toISOString()).order('created_at', { ascending: false }).limit(visitShown),
+        ]);
+        if (state.tab !== 'pengunjung') return;   // sudah pindah tab selagi memuat
+
+        const head = `<div class="adm-top"><div><h2>Pengunjung</h2><p class="adm-desc">Siapa saja yang mampir ke toko</p></div><button class="chip" id="visRefresh">Muat ulang</button></div>`;
+        const err = stats.error || log.error;
+        if (err) {
+          const belum = /visit_stats|visits|schema cache|Could not find|does not exist/i.test(err.message || '');
+          view.innerHTML = `<div class="vis">${head}<p class="adm-err">${esc(belum ? 'Log pengunjung belum aktif di database. Jalankan supabase/migrations/2026-12-17_visit_log.sql di Supabase > SQL Editor, lalu tekan Muat ulang.' : errMsg(err))}</p></div>`;
+          $('#visRefresh').onclick = () => renderVisits();
+          return;
+        }
+
+        const s = stats.data || {}, rows = log.data ?? [], total = log.count ?? rows.length;
+        // Grafik harian: hari tanpa pengunjung tetap digambar
+        const byDay = new Map((s.days ?? []).map((d) => [d.day, d]));
+        const days = Array.from({ length: visitRange.v }, (_, i) => {
+          const d = new Date(since); d.setDate(d.getDate() + i);
+          const k = [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+          return { d, visitors: byDay.get(k)?.visitors ?? 0, views: byDay.get(k)?.views ?? 0 };
+        });
+        const maxDay = Math.max(1, ...days.map((x) => x.visitors));
+        const tglPendek = (d) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
+        const jam = (t) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+        const rangeTxt = visitRange.v === 1 ? 'Hari ini' : `${visitRange.v} hari`;
+
+        view.innerHTML = `
+          <div class="vis">
+            ${head}
+            <div class="vis-range" id="visRange" role="group" aria-label="Periode">${[[1, 'Hari ini'], [7, '7 hari'], [30, '30 hari'], [90, '90 hari']].map(([v, t]) => `<button type="button" class="chip" data-v="${v}" aria-pressed="${v === visitRange.v}">${t}</button>`).join('')}</div>
+            <div class="st-stats">
+              <div class="st-card"><span>Pengunjung hari ini</span><strong>${s.today_visitors ?? 0}</strong><small>${s.today_views ?? 0} halaman dibuka</small></div>
+              <div class="st-card"><span>Pengunjung (${rangeTxt.toLowerCase()})</span><strong>${s.visitors ?? 0}</strong><small>Dihitung per perangkat</small></div>
+              <div class="st-card"><span>Halaman dibuka</span><strong>${s.views ?? 0}</strong><small>${rangeTxt}</small></div>
+              <div class="st-card"><span>Rata-rata</span><strong>${s.visitors ? (s.views / s.visitors).toLocaleString('id-ID', { maximumFractionDigits: 1 }) : 0}</strong><small>Halaman per pengunjung</small></div>
+            </div>
+            ${visitRange.v > 1 ? `<section class="adm-card dash-sec" aria-label="Pengunjung per hari">
+              <div class="dash-h"><strong>Pengunjung per hari</strong><span class="adm-sub">tertinggi ${Math.max(0, ...days.map((x) => x.visitors))}</span></div>
+              <div class="vis-chart">${days.map((x) => `<i style="height:${x.visitors ? Math.max(4, Math.round(x.visitors / maxDay * 100)) : 1}%" title="${tglPendek(x.d)}: ${x.visitors} pengunjung, ${x.views} halaman"></i>`).join('')}</div>
+              <div class="vis-axis adm-sub"><span>${tglPendek(days[0].d)}</span><span>${tglPendek(days[days.length - 1].d)}</span></div>
+            </section>` : ''}
+            <div class="dash-grid">
+              ${visitBars('Halaman terbanyak', s.pages ?? [], 'kali dibuka', pageName)}
+              ${visitBars('Datang dari', s.sources ?? [], 'kunjungan')}
+              ${visitBars('Kota (perkiraan)', s.cities ?? [], 'pengunjung')}
+              ${visitBars('Perangkat', s.devices ?? [], 'pengunjung')}
+              <section class="adm-card dash-sec dash-wide" aria-label="Log kunjungan">
+                <div class="dash-h"><strong>Log kunjungan</strong><span class="adm-sub">${rows.length} dari ${total}</span></div>
+                ${rows.length ? `<ul class="dash-list">${rows.map((r) => `
+                  <li class="dash-row"><span class="dash-main"><strong>${esc(pageName(r.path))}</strong><span class="adm-sub">${esc([r.city || 'Lokasi tidak diketahui', r.device, r.os, r.browser].filter(Boolean).join(', '))}${r.source ? `, dari ${esc(r.source)}` : ''}</span></span><span class="dash-num"><span class="adm-sub">${esc(jam(r.created_at))}</span><code class="vis-id" title="Kode pengunjung">${esc(String(r.visitor_id).slice(0, 4).toUpperCase())}</code></span></li>`).join('')}</ul>`
+                  : '<p class="empty">Belum ada kunjungan pada periode ini.</p>'}
+                ${rows.length < total && visitShown < 500 ? '<button type="button" class="chip" id="visMore">Muat lebih banyak</button>' : ''}
+              </section>
+            </div>
+            <p class="adm-sub dash-note">Lokasi diperkirakan dari jaringan internet, jadi bisa meleset ke kota lain. Kode 4 huruf yang sama berarti perangkat yang sama. Perangkat yang pernah login admin tidak dicatat. Data disimpan 90 hari.</p>
+          </div>`;
+
+        $('#visRefresh').onclick = () => renderVisits({ more: true });
+        $('#visRange').onclick = (e) => { const b = e.target.closest('[data-v]'); if (b && Number(b.dataset.v) !== visitRange.v) { visitRange.v = Number(b.dataset.v); renderVisits(); } };
+        if ($('#visMore')) $('#visMore').onclick = (e) => { e.target.disabled = true; visitShown += VISIT_PAGE; renderVisits({ more: true }); };
+      }
+
       // ---------------------------------------------------------------- kategori
       // keep: nama yang sedang diedit di baris lain (id -> teks), dipasang lagi setelah daftar digambar ulang
       function renderCats(keep = null) {
@@ -2197,6 +2289,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .dash-bar i { display: block; height: 100%; border-radius: inherit; background: var(--indigo); }
   .dash-num { flex: none; display: grid; justify-items: end; gap: 2px; text-align: right; }
   .dash-more { margin: 0; font-size: .8rem; }
+  .vis { display: grid; gap: 12px; }
+  .vis .adm-top, .vis .st-stats { margin-bottom: 0; }
+  .vis-range { display: flex; flex-wrap: wrap; gap: 8px; }
+  .vis-range .chip { min-height: 40px; }
+  .vis-range .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .vis-chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
+  .vis-chart i { flex: 1 1 0; min-width: 0; background: var(--indigo); border-radius: 3px 3px 0 0; }
+  .vis-axis { display: flex; justify-content: space-between; font-size: .74rem; }
+  .vis .dash-row .dash-main > .adm-sub { display: block; }
+  .vis-id { font-size: .72rem; padding: 1px 7px; border-radius: 6px; background: #eceae3; }
   .st-card.bad strong { color: #a32a1f; }
   .st-tools { display: flex; gap: 8px; margin-bottom: 10px; }
   .st-tools .adm-search { margin-bottom: 0; flex: 1; min-width: 0; }
@@ -2276,11 +2378,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-ib[aria-pressed="true"] { background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo); }
   .adm-ib svg, .nav-i svg, .nav-l svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
+  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px;
     padding: 6px 8px calc(6px + var(--sab)); background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
   .nav-i { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 12px;
     background: none; color: var(--muted); font: 500 .64rem var(--font-body); cursor: pointer; transition: color .18s, background-color .18s; }
   .nav-i:active { background: rgba(0,0,0,.05); }
+  @media (max-width: 400px) { .adm-nav .nav-i { font-size: .58rem; padding-inline: 0; } } /* 6 menu: label "Pengunjung" tidak terpotong */
   @media (max-width: 899px) { .adm-nav .nav-i[data-tab="pengaturan"] { display: none; } } /* di HP lewat ikon gear di header */
   .nav-i[aria-pressed="true"] { color: var(--indigo); font-weight: 700; }
   .nav-i[aria-pressed="true"]::before { content: ''; position: absolute; top: -7px; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--indigo); }

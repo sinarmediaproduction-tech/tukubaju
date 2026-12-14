@@ -12,6 +12,7 @@ export const GET: APIRoute = ({ url }) => {
     'Disallow: /keranjang',
     'Disallow: /keranjang-data',
     'Disallow: /pesan',
+    'Disallow: /kunjungan',
     'Disallow: /status',
     'Disallow: /api/',
     'Disallow: /katalog?*q=',

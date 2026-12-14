@@ -275,5 +275,44 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
         });
       })();
     </script>
+    <script is:inline>
+      // Log pengunjung: kirim satu catatan tiap halaman tampil. Tanpa data pribadi, hanya nomor acak.
+      (() => {
+        if (window.__tkVisit) return;
+        window.__tkVisit = true;
+        let last = null, first = true, mem = null;
+        const visitor = () => {
+          try {
+            let v = localStorage.getItem('tk-vid');
+            if (!v) { v = crypto.randomUUID(); localStorage.setItem('tk-vid', v); }
+            return v;
+          } catch { return (mem ||= crypto.randomUUID()); }
+        };
+        // Asal kunjungan hanya dibaca sekali, saat situs pertama dibuka
+        const source = () => {
+          const q = new URLSearchParams(location.search);
+          if (q.get('utm_source')) return q.get('utm_source');
+          if (q.has('fbclid')) return 'facebook';
+          try { const h = new URL(document.referrer).hostname; return h === location.hostname ? null : h; } catch { return ''; }
+        };
+        document.addEventListener('astro:page-load', () => {
+          try {
+            const p = location.pathname;
+            const s = first ? source() : null;
+            first = false;
+            if (p === last) return;
+            last = p;
+            // HP/komputer yang pernah login admin tidak ikut dihitung
+            try { if (localStorage.getItem('tk-no-visit')) return; } catch {}
+            if (navigator.webdriver) return;
+            fetch('/kunjungan', {
+              method: 'POST', keepalive: true,
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ v: visitor(), p, s: s ?? undefined }),
+            }).catch(() => {});
+          } catch {}
+        });
+      })();
+    </script>
   </body>
 </html>

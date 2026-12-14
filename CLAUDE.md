@@ -41,7 +41,8 @@ src/pages/produk/[slug].astro detail produk, galeri, pilih warna/ukuran, WhatsAp
 src/pages/keranjang.astro     keranjang, alamat, metode bayar, kirim pesan WhatsApp
 src/pages/keranjang-data.ts   GET harga/stok/foto terbaru untuk isi keranjang
 src/pages/pesan.ts            POST: catat pesanan (RPC create_order)
-src/pages/admin.astro         seluruh panel admin (satu file besar, skrip sisi klien); tab: Ringkasan (halaman awal), Pesanan, Produk, Stok, Kategori, Pengaturan
+src/pages/kunjungan.ts        POST: catat tayangan halaman (RPC log_visit) untuk tab Pengunjung
+src/pages/admin.astro         seluruh panel admin (satu file besar, skrip sisi klien); tab: Ringkasan (halaman awal), Pesanan, Pengunjung, Produk, Stok, Kategori, Pengaturan
 src/pages/api/purge.ts        POST (admin): bersihkan cache halaman publik + cache pengaturan
 src/pages/status.ts           diagnosis sementara (/status); README menyarankan dihapus kalau situs sudah stabil
 src/pages/{sitemap.xml,robots.txt,manifest.webmanifest}.ts
@@ -67,6 +68,10 @@ docs/                         PRD dan rancangan arsitektur
 - Stok **berkurang saat admin menekan "Konfirmasi"** (`set_order_status`), bukan saat pesanan masuk. Dibatalkan setelah konfirmasi = stok kembali. Ubah stok manual lewat `adjust_stock` (selisih atomik), bukan angka mutlak.
 - **Angka omzet/untung di admin satu definisi**: hanya pesanan `dikonfirmasi`/`selesai`, dihitung per `confirmed_at`, untung memakai `order_items.cost_price` (barang tanpa modal tidak dihitung). Dipakai bersama oleh "Laporan untung" (`loadReport`) dan tab Ringkasan (`renderDash`); kalau salah satu diubah, samakan yang lain. Batas "menipis" juga satu: konstanta `LOW` (dipakai tab Stok, kartu produk, dan Ringkasan).
 - Rupiah selalu **integer** tanpa desimal. Diskon: `afterDisc()` di `src/lib/format.ts` harus tetap sama dengan rumus di trigger `apply_discount` (migrasi `2026-12-11_discount.sql`), yang menerapkan diskon pada harga di `order_items`.
+
+### Log pengunjung
+- Skrip di akhir `Base.astro` mengirim satu catatan per halaman tampil ke `/kunjungan`. Tidak menyimpan IP; lokasi dari `request.cf`. Perangkat yang pernah login admin (`tk-no-visit`) dilewati. Data 90 hari di tabel `visits` (hanya admin yang bisa membaca).
+- Kalau menambah halaman publik baru, tambahkan alamatnya di pola `PATH` (`kunjungan.ts`) dan di `log_visit` (migrasi), serta nama tampilannya di `PAGE_NAMES` (admin).
 
 ### Migrasi
 - Satu file per perubahan di `supabase/migrations/`, nama `YYYY-MM-DD_nama.sql`, **idempoten** (`add column if not exists`, `create or replace`, `drop ... if exists`).
