@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { supabase } from '../lib/supabase';
+import { supabase, getSettings } from '../lib/supabase';
+import { capiEnabled, readVisitor, sendMeta } from '../lib/meta';
 
 export const prerender = false;
 
@@ -11,7 +12,7 @@ const reply = (status: number, body: object) => new Response(JSON.stringify(body
 // Mencatat pesanan saat pembeli menekan tombol WhatsApp. Harga, nama, dan stok TIDAK dipercaya
 // dari kiriman pembeli: fungsi create_order di database mengambilnya sendiri.
 // Stok baru berkurang setelah admin menekan "Konfirmasi" di panel admin.
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   let body: any;
   try { body = await request.json(); } catch { return reply(400, { error: 'format' }); }
   const code = String(body?.code ?? '');
@@ -35,5 +36,23 @@ export const POST: APIRoute = async ({ request }) => {
     ({ error } = await supabase.rpc('create_order', args));
   }
   if (error) return reply(503, { error: 'gagal' });
+
+  // Meta Conversion API: event Lead dari server (event_id = kode pesanan, sama dengan eventID di browser
+  // sehingga tidak terhitung dobel) + simpan penanda iklan untuk event Purchase saat admin konfirmasi.
+  // Perangkat admin (nt = tk-no-visit) tidak dihitung. Gagal diam-diam: pesanan sudah tercatat.
+  if (capiEnabled && !body.nt) {
+    try {
+      const s = await getSettings();
+      if (s.meta_pixel_id) {
+        const v = readVisitor(request);
+        const ref = request.headers.get('referer') ?? '';
+        const page = ref.startsWith(url.origin) ? ref.slice(0, 500) : `${url.origin}/`;
+        await Promise.allSettled([
+          sendMeta(s.meta_pixel_id, { name: 'Lead', id: code, url: page, user: v, custom: { content_category: args.p_source } }),
+          supabase.rpc('set_order_meta', { p_code: code, p_fbp: v.fbp ?? null, p_fbc: v.fbc ?? null, p_ua: v.ua ?? null, p_url: page }),
+        ]);
+      }
+    } catch {}
+  }
   return reply(200, { ok: true });
 };

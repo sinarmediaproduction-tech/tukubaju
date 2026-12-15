@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { supabase, supabaseConfigured, configInfo } from '../lib/supabase';
+import { capiEnabled } from '../lib/meta';
 
 export const prerender = false;
 
@@ -17,7 +18,7 @@ export const GET: APIRoute = async () => {
       db = { ok: false, message: String(e) };
     }
   }
-  return new Response(JSON.stringify({ worker: 'hidup', build: __BUILD__, config: configInfo, supabaseConfigured, db }, null, 2), {
+  return new Response(JSON.stringify({ worker: 'hidup', build: __BUILD__, config: configInfo, supabaseConfigured, metaCapiToken: capiEnabled, db }, null, 2), {
     headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'private, max-age=30' },
   });
 };

@@ -1434,6 +1434,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             const { error } = await sb.rpc('set_order_status', { p_order: id, p_status: status });
             if (error) { toast(errMsg(error), true); return renderOrders(); }
             toast(act === 'konfirmasi' ? 'Dikonfirmasi, stok sudah dikurangi' : act === 'batal' ? 'Pesanan dibatalkan' : 'Pesanan selesai');
+            // Meta Conversion API: kirim event Purchase (server memeriksa sendiri apakah CAPI aktif). Gagal diam-diam.
+            if (act === 'konfirmasi') {
+              try {
+                const { data: { session } } = await sb.auth.getSession();
+                if (session) fetch('/api/meta-purchase', { method: 'POST', keepalive: true, headers: { authorization: 'Bearer ' + session.access_token, 'content-type': 'application/json' }, body: JSON.stringify({ order: id }) }).catch(() => {});
+              } catch {}
+            }
             await loadAll(); // stok di tab Stok/Produk ikut diperbarui
           }
           refreshOrderBadge();

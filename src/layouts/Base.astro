@@ -4,11 +4,12 @@ import '../styles/store.css';
 import { ClientRouter } from 'astro:transitions';
 import { getSettings, supabaseConfigured } from '../lib/supabase';
 import { accentCss } from '../lib/theme';
+import { capiEnabled } from '../lib/meta';
 
 interface Props { title?: string; description?: string; image?: string | null; tabbar?: boolean; canonical?: string; noindex?: boolean; }
 const { title, description, image, tabbar = true, canonical, noindex = false } = Astro.props;
 const s = await getSettings();
-const ads = { px: s.meta_pixel_id, tag: s.google_tag_id, label: s.google_ads_label, gtm: s.gtm_id };
+const ads = { px: s.meta_pixel_id, tag: s.google_tag_id, label: s.google_ads_label, gtm: s.gtm_id, capi: capiEnabled && Boolean(s.meta_pixel_id) };
 const adsOn = Boolean(ads.px || ads.tag || ads.label || ads.gtm);
 const pageTitle = title ? `${title} | ${s.store_name}` : s.store_name;
 const desc = description ?? `Katalog baju ${s.store_name}. Pilih model, ukuran, dan warna, lalu pesan lewat WhatsApp.`;
@@ -119,11 +120,12 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           // items: [{v: id varian, q: jumlah}]. Gagal diam-diam: pesan WhatsApp tetap jalan.
           send(code, items, source, note, payment) {
             try { window.tkAds?.lead(code, source); } catch {}
+            let nt; try { nt = localStorage.getItem('tk-no-visit') ? 1 : undefined; } catch {}
             try {
               fetch('/pesan', {
                 method: 'POST', keepalive: true,
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ code, items, source, note: note || undefined, payment: payment || undefined }),
+                body: JSON.stringify({ code, items, source, note: note || undefined, payment: payment || undefined, nt }),
               }).catch(() => {});
             } catch {}
           },
@@ -162,9 +164,18 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           if (aw && aw !== gid) gtag('config', aw, { send_page_view: false });
           load('https://www.googletagmanager.com/gtag/js?id=' + encodeURIComponent(gid));
         }
-        const track = (meta, google, m = {}, g = {}) => {
+        // ID unik tiap event: dipakai Meta Pixel (eventID) dan Conversion API (event_id) agar tidak dihitung dobel
+        const eid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
+        const track = (meta, google, m = {}, g = {}, id = eid()) => {
           try {
-            if (window.fbq) fbq('track', meta, m);
+            if (window.fbq) fbq('track', meta, m, { eventID: id });
+            // Conversion API: salinan dari server. Lead dikirim server dari /pesan, Purchase dari admin.
+            if (ads.capi && (meta === 'ViewContent' || meta === 'AddToCart')) {
+              fetch('/api/meta-capi', {
+                method: 'POST', keepalive: true, headers: { 'content-type': 'application/json' },
+                body: JSON.stringify({ e: meta, id, u: location.href, d: m }),
+              }).catch(() => {});
+            }
             if (!google) return;
             if (gtm) {
               // Pola resmi GA4 untuk e-commerce: kosongkan ecommerce dulu agar data event lama tidak terbawa
@@ -196,7 +207,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           lead(code, source) {
             if (sessionStorage.getItem('tk-lead') === code) return; // ketuk ulang tidak dihitung dua kali
             try { sessionStorage.setItem('tk-lead', code); } catch {}
-            track('Lead', 'generate_lead', { content_category: source }, gtm ? { method: 'whatsapp', transaction_id: code } : { method: 'whatsapp' });
+            track('Lead', 'generate_lead', { content_category: source }, gtm ? { method: 'whatsapp', transaction_id: code } : { method: 'whatsapp' }, code);
             if (!gtm && ads.label && window.gtag) gtag('event', 'conversion', { send_to: ads.label, transaction_id: code });
           },
         };
