@@ -85,6 +85,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
             const qty = Math.min(next, cap);
             write(cur ? items.map((i) => (i.v === v ? { v, q: qty } : i)) : [...items, { v, q: qty }]);
             try { window.tkAds?.cart(v, qty - (cur ? cur.q : 0)); } catch {}
+            try { window.tkFunnel?.('add_to_cart'); } catch {}
             return { ok: true, q: qty };
           },
           setQty(v, q) {
@@ -120,6 +121,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           // items: [{v: id varian, q: jumlah}]. Gagal diam-diam: pesan WhatsApp tetap jalan.
           send(code, items, source, note, payment) {
             try { window.tkAds?.lead(code, source); } catch {}
+            try { window.tkFunnel?.('order'); } catch {}
             let nt; try { nt = localStorage.getItem('tk-no-visit') ? 1 : undefined; } catch {}
             try {
               fetch('/pesan', {
@@ -384,6 +386,18 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           if (q.get('utm_source')) return q.get('utm_source');
           if (q.has('fbclid')) return 'facebook';
           try { const h = new URL(document.referrer).hostname; return h === location.hostname ? null : h; } catch { return ''; }
+        };
+        // Langkah corong penjualan (tambah keranjang, kirim pesanan), dipanggil dari skrip keranjang & pesanan
+        window.tkFunnel = (e) => {
+          try {
+            try { if (localStorage.getItem('tk-no-visit')) return; } catch {}
+            if (navigator.webdriver) return;
+            fetch('/funnel', {
+              method: 'POST', keepalive: true,
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ v: visitor(), e }),
+            }).catch(() => {});
+          } catch {}
         };
         document.addEventListener('astro:page-load', () => {
           try {

@@ -1578,17 +1578,64 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             <li class="dash-row"><span class="dash-main"><strong>${esc(label(r.name))}</strong><span class="dash-bar" aria-hidden="true"><i style="width:${Math.max(4, Math.round(r.n / max * 100))}%"></i></span></span><b>${r.n}</b></li>`).join('')}</ul>`
             : '<p class="empty">Belum ada data.</p>'}</section>`;
       };
+      // Corong penjualan: pengunjung > lihat produk > tertarik beli > kirim pesanan > dikonfirmasi.
+      // Semua langkah dihitung per perangkat; "dikonfirmasi" dihitung dari jumlah pesanan.
+      const pct = (a, b) => (b > 0 ? Math.min(100, Math.round((a / b) * 100)) : 0);
+      const num = (n) => Number(n || 0).toLocaleString('id-ID');
+      function funnelSection(res) {
+        if (res.error) {
+          const belum = /funnel_stats|funnel_events|schema cache|Could not find|does not exist/i.test(res.error.message || '');
+          return `<section class="adm-card dash-sec fun" aria-label="Corong penjualan"><div class="dash-h"><strong>Corong penjualan</strong></div>
+            <p class="adm-err">${esc(belum ? 'Corong penjualan belum aktif di database. Jalankan supabase/migrations/2026-12-21_funnel.sql di Supabase > SQL Editor, lalu tekan Muat ulang.' : errMsg(res.error))}</p></section>`;
+        }
+        const f = res.data || {};
+        const steps = [
+          { t: 'Pengunjung', n: f.visitors || 0, note: 'membuka toko' },
+          { t: 'Lihat produk', n: f.viewed || 0, note: 'membuka halaman produk' },
+          { t: 'Tertarik beli', n: f.intent || 0, note: 'memasukkan ke keranjang atau langsung memesan' },
+          { t: 'Kirim pesanan', n: f.ordered || 0, note: `menekan tombol WhatsApp (${num(f.orders)} pesanan)` },
+          { t: 'Dikonfirmasi', n: f.confirmed || 0, note: 'pesanan yang Anda konfirmasi', base: f.orders || 0, baseTxt: 'dari pesanan' },
+        ];
+        const top = Math.max(1, steps[0].n);
+        const rows = steps.map((x, i) => {
+          const prev = i === 0 ? null : (x.base !== undefined ? x.base : steps[i - 1].n);
+          const rate = prev === null ? null : pct(x.n, prev);
+          const lost = prev === null || x.base !== undefined ? null : Math.max(0, prev - x.n);
+          return `<li class="dash-row fun-row"><span class="dash-main"><strong>${x.t}</strong><span class="adm-sub">${esc(x.note)}</span>
+              <span class="dash-bar" aria-hidden="true"><i style="width:${x.n ? Math.max(4, Math.round(x.n / top * 100)) : 0}%"></i></span></span>
+            <span class="dash-num"><b>${num(x.n)}</b>${rate === null ? '' : `<span class="adm-sub">${rate}% ${x.baseTxt || 'dari langkah sebelumnya'}${lost ? `, ${num(lost)} berhenti` : ''}</span>`}</span></li>`;
+        }).join('');
+        const overall = pct(f.ordered || 0, f.visitors || 0);
+        const few = (f.visitors || 0) < 30;
+        const hints = [];
+        if ((f.abandoned || 0) > 0) hints.push(`${num(f.abandoned)} pengunjung memasukkan barang ke keranjang tapi tidak memesan. Cek apakah isian di keranjang terlalu panjang, ongkos/penjelasan pembayaran kurang jelas, atau stok varian cepat habis.`);
+        if ((f.waiting || 0) > 0) hints.push(`${num(f.waiting)} pesanan masih menunggu konfirmasi. Semakin cepat dibalas, semakin kecil pembeli yang berpindah ke toko lain.`);
+        const v = f.visitors || 0, vw = f.viewed || 0;
+        if (v >= 30 && pct(vw, v) < 30) hints.push('Kurang dari sepertiga pengunjung membuka halaman produk. Letakkan produk terlaris dan foto terbaik di beranda dan bagian atas katalog.');
+        if (vw >= 30 && pct(f.intent || 0, vw) < 5) hints.push('Sedikit pelihat produk yang tertarik membeli. Periksa foto, harga, dan kejelasan tombol beli di halaman produk.');
+        const srcRows = (f.by_source ?? []).map((r) => `
+          <li class="dash-row"><span class="dash-main"><strong>${esc(r.name)}</strong><span class="adm-sub">${num(r.visitors)} pengunjung, ${num(r.viewed)} lihat produk, ${num(r.intent)} tertarik</span></span>
+            <span class="dash-num"><b>${num(r.ordered)}</b><span class="adm-sub">${pct(r.ordered, r.visitors)}% memesan</span></span></li>`).join('');
+        return `<section class="adm-card dash-sec fun" aria-label="Corong penjualan">
+          <div class="dash-h"><strong>Corong penjualan</strong><span class="adm-sub">${overall}% pengunjung akhirnya memesan</span></div>
+          <ul class="dash-list">${rows}</ul>
+          ${few ? '<p class="adm-sub">Data masih sedikit (kurang dari 30 pengunjung). Angka persen belum bisa dijadikan kesimpulan.</p>' : ''}
+          ${hints.length ? `<div class="fun-hints"><strong>Yang bisa dibenahi</strong><ul>${hints.map((h) => `<li>${esc(h)}</li>`).join('')}</ul></div>` : ''}
+          ${srcRows ? `<div class="dash-h fun-src"><strong>Per asal kunjungan</strong><span class="adm-sub">siapa yang akhirnya memesan</span></div><ul class="dash-list">${srcRows}</ul>` : ''}
+        </section>`;
+      }
       async function renderVisits({ more = false } = {}) {
         const view = $('#view');
         if (!more) visitShown = VISIT_PAGE;
         if (!view.querySelector('.vis')) view.innerHTML = skel(4);
         const today = new Date(); today.setHours(0, 0, 0, 0);
         const since = new Date(today); since.setDate(since.getDate() - (visitRange.v - 1));
-        const [stats, log] = await Promise.all([
+        const [stats, log, fun] = await Promise.all([
           // origRpc: hanya membaca, jadi tidak perlu membersihkan cache halaman toko
           origRpc('visit_stats', { p_since: since.toISOString(), p_today: today.toISOString(), p_tz: Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Jakarta' }),
           sb.from('visits').select('id, created_at, visitor_id, path, source, device, browser, os, city', { count: 'exact' })
             .gte('created_at', since.toISOString()).order('created_at', { ascending: false }).limit(visitShown),
+          origRpc('funnel_stats', { p_since: since.toISOString() }),
         ]);
         if (state.tab !== 'pengunjung') return;   // sudah pindah tab selagi memuat
 
@@ -1613,6 +1660,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const tglPendek = (d) => d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short' });
         const jam = (t) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         const rangeTxt = visitRange.v === 1 ? 'Hari ini' : `${visitRange.v} hari`;
+        const funnelHtml = funnelSection(fun);
 
         view.innerHTML = `
           <div class="vis">
@@ -1624,6 +1672,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               <div class="st-card"><span>Halaman dibuka</span><strong>${s.views ?? 0}</strong><small>${rangeTxt}</small></div>
               <div class="st-card"><span>Rata-rata</span><strong>${s.visitors ? (s.views / s.visitors).toLocaleString('id-ID', { maximumFractionDigits: 1 }) : 0}</strong><small>Halaman per pengunjung</small></div>
             </div>
+            ${funnelHtml}
             ${visitRange.v > 1 ? `<section class="adm-card dash-sec" aria-label="Pengunjung per hari">
               <div class="dash-h"><strong>Pengunjung per hari</strong><span class="adm-sub">tertinggi ${Math.max(0, ...days.map((x) => x.visitors))}</span></div>
               <div class="vis-chart">${days.map((x) => `<i style="height:${x.visitors ? Math.max(4, Math.round(x.visitors / maxDay * 100)) : 1}%" title="${tglPendek(x.d)}: ${x.visitors} pengunjung, ${x.views} halaman"></i>`).join('')}</div>
@@ -2297,6 +2346,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .vis-range { display: flex; flex-wrap: wrap; gap: 8px; }
   .vis-range .chip { min-height: 40px; }
   .vis-range .chip[aria-pressed="true"] { background: var(--ink); border-color: var(--ink); color: #fff; }
+  .fun-row .dash-num { display: grid; justify-items: end; text-align: right; }
+  .fun-row .dash-main > .adm-sub { display: block; }
+  .fun-hints { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; }
+  .fun-hints ul { margin: 6px 0 0; padding-left: 18px; display: grid; gap: 4px; font-size: .86rem; }
+  .fun-src { margin-top: 14px; }
   .vis-chart { display: flex; align-items: flex-end; gap: 2px; height: 120px; border-bottom: 1px solid var(--line); }
   .vis-chart i { flex: 1 1 0; min-width: 0; background: var(--indigo); border-radius: 3px 3px 0 0; }
   .vis-axis { display: flex; justify-content: space-between; font-size: .74rem; }
