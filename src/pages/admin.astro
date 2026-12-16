@@ -138,7 +138,37 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         return b;
       };
       // Posisi halaman disimpan di URL (#pesanan, #produk/<id>) supaya F5 tetap di halaman yang sama.
-      const ADM_TABS = ['dashboard', 'pesanan', 'pengunjung', 'produk', 'stok', 'kategori', 'pengaturan'];
+      // Daftar menu admin: satu-satunya tempat mendaftarkan tab untuk tampilan menu. Sidebar desktop dan lembar
+      // "Lainnya" di HP dibuat dari sini. main:true = tampil di bar bawah HP (maks. 4); sisanya masuk "Lainnya".
+      const NAV_GROUPS = ['Toko', 'Katalog', 'Kelola'];
+      const NAV = [
+        { id: 'dashboard', label: 'Ringkasan', g: 0, main: true, ico: '<rect x="4" y="4" width="7" height="9" rx="1.6"/><rect x="13" y="4" width="7" height="5" rx="1.6"/><rect x="13" y="11" width="7" height="9" rx="1.6"/><rect x="4" y="15" width="7" height="5" rx="1.6"/>' },
+        { id: 'pesanan', label: 'Pesanan', g: 0, main: true, badge: true, ico: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/>' },
+        { id: 'pengunjung', label: 'Pengunjung', g: 0, ico: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c0-3.2 2.5-5.2 5.5-5.2s5.5 2 5.5 5.2M16 5.8a3 3 0 0 1 0 5.6M17.5 14.2c2 .6 3.3 2.3 3.3 4.8"/>' },
+        { id: 'produk', label: 'Produk', g: 1, main: true, ico: '<path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>' },
+        { id: 'stok', label: 'Stok', g: 1, main: true, ico: '<path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/>' },
+        { id: 'kategori', label: 'Kategori', g: 1, ico: '<rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/>' },
+        { id: 'pengaturan', label: 'Pengaturan', g: 2, ico: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>' },
+      ];
+      const ADM_TABS = NAV.map((n) => n.id);
+      const navSvg = (ico) => `<svg viewBox="0 0 24 24" aria-hidden="true">${ico}</svg>`;
+      // Sidebar desktop + bar bawah HP (tab non-utama disembunyikan lewat CSS di HP, diganti tombol "Lainnya")
+      const navHtml = () => {
+        let last = -1, h = '';
+        for (const n of NAV) {
+          if (n.g !== last) { last = n.g; h += `<span class="nav-g" aria-hidden="true">0${n.g + 1} / <b>${NAV_GROUPS[n.g]}</b></span>`; }
+          h += `<button type="button" class="nav-i" data-tab="${n.id}"${n.main ? '' : ' data-more'} aria-pressed="false">${navSvg(n.ico)}<span>${n.label}</span>${n.badge ? '<span class="ord-badge" id="ordBadge" hidden></span>' : ''}</button>`;
+        }
+        return h + `<button type="button" class="nav-i nav-more" id="moreBtn" aria-haspopup="dialog" aria-controls="moreSheet" aria-pressed="false">${navSvg('<circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/>')}<span>Lainnya</span></button>`;
+      };
+      // Lembar dari bawah (HP) berisi tab yang tidak muat di bar
+      const sheetHtml = () => `<div class="adm-sheet" id="moreSheet" hidden>
+          <div class="sheet-bg" data-sheet-close></div>
+          <div class="sheet-card" role="dialog" aria-modal="true" aria-label="Menu lainnya">
+            <span class="sheet-grip" aria-hidden="true"></span>
+            ${NAV.filter((n) => !n.main).map((n) => `<button type="button" class="sheet-i" data-tab="${n.id}" aria-pressed="false">${navSvg(n.ico)}<span>${n.label}</span></button>`).join('')}
+          </div>
+        </div>`;
       const hashNav = () => {
         let h = ''; try { h = decodeURIComponent(location.hash.slice(1)); } catch { /* hash rusak: pakai bawaan */ }
         const [t, sub] = h.split('/');
@@ -167,7 +197,11 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         }).observe($('#view'), { childList: true });
       }
       const topNow = () => window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
-      const markTab = (tab) => $$('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+      const markTab = (tab) => {
+        $$('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.tab === tab));
+        const more = $('#moreBtn');   // tab di luar bar bawah: tombol "Lainnya" ikut menyala
+        if (more) more.setAttribute('aria-pressed', String(!NAV.find((n) => n.id === tab)?.main));
+      };
 
       // ---------------------------------------------------------------- login
       function renderLogin(msg = '', user = null) {
@@ -244,18 +278,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <div class="adm-shell">
             <aside class="adm-side">
               <a class="adm-brand" href="/admin" aria-label="Beranda admin"><i class="adm-dot" aria-hidden="true"></i><span><strong>TukuBaju</strong><small>Panel admin</small></span></a>
-              <nav class="adm-nav" id="tabs" aria-label="Menu admin">
-              <span class="nav-g" aria-hidden="true">01 / <b>Toko</b></span>
-              <button type="button" class="nav-i" data-tab="dashboard" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="9" rx="1.6"/><rect x="13" y="4" width="7" height="5" rx="1.6"/><rect x="13" y="11" width="7" height="9" rx="1.6"/><rect x="4" y="15" width="7" height="5" rx="1.6"/></svg><span>Ringkasan</span></button>
-              <button type="button" class="nav-i" data-tab="pesanan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/></svg><span>Pesanan</span><span class="ord-badge" id="ordBadge" hidden></span></button>
-              <button type="button" class="nav-i" data-tab="pengunjung" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c0-3.2 2.5-5.2 5.5-5.2s5.5 2 5.5 5.2M16 5.8a3 3 0 0 1 0 5.6M17.5 14.2c2 .6 3.3 2.3 3.3 4.8"/></svg><span>Pengunjung</span></button>
-              <span class="nav-g" aria-hidden="true">02 / <b>Katalog</b></span>
-              <button type="button" class="nav-i" data-tab="produk" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/></svg><span>Produk</span></button>
-              <button type="button" class="nav-i" data-tab="stok" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/></svg><span>Stok</span></button>
-              <button type="button" class="nav-i" data-tab="kategori" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg><span>Kategori</span></button>
-              <span class="nav-g" aria-hidden="true">03 / <b>Kelola</b></span>
-              <button type="button" class="nav-i" data-tab="pengaturan" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg><span>Pengaturan</span></button>
-              </nav>
+              <nav class="adm-nav" id="tabs" aria-label="Menu admin">${navHtml()}</nav>
               <div class="adm-side-foot">
                 <a class="nav-l" href="/"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4"/></svg><span>Lihat toko</span></a>
                 <button type="button" class="nav-l" data-logout><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/></svg><span>Keluar</span></button>
@@ -272,9 +295,25 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               </header>
               <main class="adm-wrap" id="view"></main>
             </div>
-          </div>`;
+          </div>
+          ${sheetHtml()}`;
         $('#tabs').addEventListener('click', (e) => { const b = e.target.closest('[data-tab]'); if (b) go(b.dataset.tab); });
         $('.adm-mact [data-tab]').onclick = () => go('pengaturan');
+        // Lembar "Lainnya" (HP): tutup lewat latar, Esc, atau memilih menu
+        const sheet = $('#moreSheet'), moreBtn = $('#moreBtn');
+        const setSheet = (open) => {
+          sheet.hidden = !open;
+          document.body.style.overflow = open ? 'hidden' : '';
+          if (open) sheet.querySelector('.sheet-i')?.focus(); else moreBtn.focus({ preventScroll: true });
+        };
+        moreBtn.addEventListener('click', () => setSheet(sheet.hidden));
+        sheet.addEventListener('click', (e) => {
+          if (e.target.closest('[data-sheet-close]')) return setSheet(false);
+          const b = e.target.closest('[data-tab]');
+          if (b) { setSheet(false); go(b.dataset.tab); }
+        });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && sheet.isConnected && !sheet.hidden) setSheet(false); });
+        matchMedia('(min-width: 900px)').addEventListener('change', (e) => { if (e.matches && sheet.isConnected && !sheet.hidden) setSheet(false); });
         $$('[data-logout]').forEach((b) => b.addEventListener('click', async () => { if (!bolehTinggalkan()) return; state.dirty = false; loggingOut = true; await sb.auth.signOut({ scope: 'local' }); location.assign('/'); }));
         watchView();
         const nav = hashNav();
@@ -2434,13 +2473,27 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .adm-ib[aria-pressed="true"] { background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo); }
   .adm-ib svg, .nav-i svg, .nav-l svg { width: 21px; height: 21px; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none; }
 
-  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 2px;
+  .adm-nav { position: fixed; inset: auto 0 0 0; z-index: 40; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 2px;
     padding: 6px 8px calc(6px + var(--sab)); background: rgba(255,255,255,.96); backdrop-filter: blur(14px); border-top: 1px solid var(--line); }
   .nav-i { position: relative; display: grid; justify-items: center; align-content: center; gap: 3px; min-height: 52px; padding: 6px 2px; border: 0; border-radius: 12px;
     background: none; color: var(--muted); font: 500 .64rem var(--font-body); cursor: pointer; transition: color .18s, background-color .18s; }
   .nav-i:active { background: rgba(0,0,0,.05); }
-  @media (max-width: 400px) { .adm-nav .nav-i { font-size: .58rem; padding-inline: 0; } } /* 6 menu: label "Pengunjung" tidak terpotong */
-  @media (max-width: 899px) { .adm-nav .nav-i[data-tab="pengaturan"] { display: none; } } /* di HP lewat ikon gear di header */
+  /* HP: bar bawah = 4 tab utama (main:true di NAV) + "Lainnya" = 5 kolom tetap, berapa pun jumlah tab. Tab lain masuk lembar "Lainnya". */
+  @media (max-width: 899px) { .adm-nav .nav-i[data-more] { display: none; } }
+  @media (min-width: 900px) { .adm-nav .nav-more, .adm-sheet { display: none !important; } }
+  .adm-sheet { position: fixed; inset: 0; z-index: 60; display: flex; align-items: flex-end; }
+  .adm-sheet[hidden] { display: none; }
+  .sheet-bg { position: absolute; inset: 0; background: rgba(20,24,38,.42); animation: sheet-fade .18s ease both; }
+  .sheet-card { position: relative; width: 100%; max-height: 80dvh; overflow-y: auto; display: grid; gap: 4px; padding: 10px 12px calc(14px + var(--sab)); background: #fff; border-radius: 20px 20px 0 0; box-shadow: 0 -12px 32px -12px rgba(20,24,38,.35); animation: sheet-up .22s cubic-bezier(.22,.8,.24,1) both; }
+  .sheet-grip { justify-self: center; width: 36px; height: 4px; margin-bottom: 6px; border-radius: 4px; background: var(--line); }
+  .sheet-i { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-radius: 12px; background: none; color: var(--ink); font: 500 1rem var(--font-body); text-align: left; cursor: pointer; }
+  .sheet-i svg { width: 22px; height: 22px; flex: none; stroke: currentColor; fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; color: var(--muted); }
+  .sheet-i:active { background: rgba(0,0,0,.05); }
+  .sheet-i[aria-pressed="true"] { background: color-mix(in srgb, var(--indigo) 10%, transparent); color: var(--indigo); font-weight: 700; }
+  .sheet-i[aria-pressed="true"] svg { color: currentColor; }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+  @keyframes sheet-fade { from { opacity: 0; } }
+  @media (prefers-reduced-motion: reduce) { .sheet-bg, .sheet-card { animation: none; } }
   .nav-i[aria-pressed="true"] { color: var(--indigo); font-weight: 700; }
   .nav-i[aria-pressed="true"]::before { content: ''; position: absolute; top: -7px; left: 28%; right: 28%; height: 3px; border-radius: 0 0 3px 3px; background: var(--indigo); }
   .nav-i .ord-badge { position: absolute; top: 3px; left: calc(50% + 4px); margin: 0; min-width: 17px; height: 17px; line-height: 17px; font-size: .64rem; box-shadow: 0 0 0 2px #fff; }
