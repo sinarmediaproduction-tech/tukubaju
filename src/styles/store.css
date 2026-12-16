@@ -108,8 +108,35 @@ body:not(.adm) img {
   -webkit-touch-callout: none;
 }
 
-/* Pengingat keranjang (pita di atas halaman) */
-body:not(.adm) .ab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 10px var(--gutter) 0; padding: 4px 4px 4px 14px; background: var(--tag); color: var(--ink); border-radius: 12px; font-size: .9rem; }
-body:not(.adm) .ab span { flex: 1 1 auto; min-width: 0; }
-body:not(.adm) .ab a { font-weight: 700; color: inherit; text-decoration: underline; padding: 12px 4px; }
-body:not(.adm) .ab button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }
+/* Pengingat keranjang: label kain nila dengan jahitan benang kuning */
+body:not(.adm) .ab {
+  position: relative; isolation: isolate; display: flex; align-items: center; gap: 12px;
+  margin: 12px var(--gutter) 0; padding: 12px 52px 12px 14px; border-radius: var(--r-lg);
+  background: linear-gradient(150deg, color-mix(in srgb, var(--indigo) 82%, #fff) 0%, var(--indigo) 45%, var(--nila-tua) 100%);
+  color: #fff; box-shadow: var(--shadow); animation: ab-in .45s var(--ease) both;
+}
+body:not(.adm) .ab::after { content: ''; position: absolute; inset: 4px; border: 1.5px dashed rgba(242,210,122,.55); border-radius: calc(var(--r-lg) - 4px); pointer-events: none; z-index: -1; }
+body:not(.adm) .ab-ico { position: relative; flex: none; display: grid; place-items: center; width: 42px; height: 42px; border-radius: 50%; background: rgba(255,255,255,.12); }
+body:not(.adm) .ab-ico svg { width: 22px; height: 22px; stroke: var(--benang); fill: none; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+body:not(.adm) .ab-ico i { position: absolute; top: -4px; right: -4px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--benang); color: var(--nila-tua); font: 700 .68rem/18px var(--font-body); text-align: center; }
+body:not(.adm) .ab-txt { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+body:not(.adm) .ab-txt b { font-family: var(--font-head); font-size: 1rem; font-weight: 700; letter-spacing: -.01em; }
+body:not(.adm) .ab-txt small { color: rgba(255,255,255,.72); font-size: .8rem; }
+body:not(.adm) .ab-go { flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 16px; border-radius: 999px; background: var(--benang); color: var(--nila-tua); font-weight: 700; font-size: .88rem; text-decoration: none; transition: transform .18s var(--ease), filter .25s var(--ease); }
+body:not(.adm) .ab-go svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .25s var(--ease); }
+body:not(.adm) .ab-go:active { transform: scale(.97); }
+@media (hover: hover) { body:not(.adm) .ab-go:hover { filter: brightness(1.06); } body:not(.adm) .ab-go:hover svg { transform: translateX(3px); } }
+body:not(.adm) .ab-x { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 50%; background: transparent; color: rgba(255,255,255,.7); cursor: pointer; transition: background-color .2s, color .2s; }
+body:not(.adm) .ab-x svg { width: 16px; height: 16px; stroke: currentColor; fill: none; stroke-width: 2; stroke-linecap: round; }
+@media (hover: hover) { body:not(.adm) .ab-x:hover { background: rgba(255,255,255,.12); color: #fff; } }
+body:not(.adm) .ab-out { opacity: 0; transform: translateY(-6px); transition: opacity .2s, transform .2s; }
+@keyframes ab-in { from { opacity: 0; transform: translateY(-8px); } }
+/* Layar sempit: teks di atas, tombol selebar kartu di bawahnya */
+@media (max-width: 460px) {
+  body:not(.adm) .ab { flex-wrap: wrap; padding: 12px 14px; row-gap: 10px; }
+  body:not(.adm) .ab-txt { flex: 1 1 calc(100% - 100px); padding-right: 4px; }
+  body:not(.adm) .ab-go { flex: 1 1 100%; justify-content: center; }
+  body:not(.adm) .ab-x { top: 6px; right: 6px; transform: none; width: 36px; height: 36px; }
+  body:not(.adm) .ab-x::after { content: ''; position: absolute; inset: -4px; }
+}
+@media (prefers-reduced-motion: reduce) { body:not(.adm) .ab { animation: none; } body:not(.adm) .ab-go svg { transition: none; } }

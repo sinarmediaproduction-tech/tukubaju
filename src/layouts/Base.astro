@@ -158,8 +158,15 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
           const n = items.reduce((a, i) => a + i.q, 0);
           const d = document.createElement('div');
           d.className = 'ab'; d.setAttribute('role', 'status');
-          d.innerHTML = '<span>Keranjangmu masih menunggu: <b>' + n + ' barang</b>.</span><a href="/keranjang">Lanjutkan pesanan</a><button type="button" aria-label="Tutup pengingat">×</button>';
-          d.querySelector('button').onclick = () => { try { sessionStorage.setItem('tk-ab-x', '1'); } catch {} d.remove(); };
+          d.innerHTML =
+            '<span class="ab-ico" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 8h12l-1 12H7L6 8Z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/></svg><i>' + n + '</i></span>' +
+            '<span class="ab-txt"><b>Keranjangmu menunggu</b><small>' + n + ' barang belum dipesan</small></span>' +
+            '<a class="ab-go" href="/keranjang">Lanjutkan<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>' +
+            '<button type="button" class="ab-x" aria-label="Tutup pengingat"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>';
+          d.querySelector('.ab-x').onclick = () => {
+            try { sessionStorage.setItem('tk-ab-x', '1'); } catch {}
+            d.classList.add('ab-out'); setTimeout(() => d.remove(), 200);
+          };
           main.prepend(d);
         });
       })();
