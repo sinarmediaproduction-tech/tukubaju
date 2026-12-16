@@ -281,7 +281,14 @@ const config = {
       // Share ala marketplace: kirim KARTU GAMBAR vertikal 9:16 (foto + nama + harga) beserta teks & link
       // lewat menu bagikan HP. Pilih "Status Saya" di WhatsApp, kartunya langsung pas layar status.
       // (Web tidak bisa langsung posting ke Status, jadi lewat menu bagikan.)
-      const flash = (btn, t) => { const l = btn.querySelector('span'), old = l.textContent; l.textContent = t; setTimeout(() => (l.textContent = old), 1800); };
+      // Label asli disimpan sekali; kalau diketuk lagi sebelum 1,8 detik, jam lama dibatalkan (dulu label bisa macet di "Ditambahkan ✓")
+      const flash = (btn, t) => {
+        const l = btn.querySelector('span');
+        if (l.dataset.label === undefined) l.dataset.label = l.textContent;
+        l.textContent = t;
+        clearTimeout(l._ft);
+        l._ft = setTimeout(() => { l.textContent = l.dataset.label; }, 1800);
+      };
       const shareBtn = $('#shareBtn');
       const inStock = cfg.variants.filter((v) => v.stock > 0);
       const uniq = (a) => [...new Set(a)];

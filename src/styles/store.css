@@ -79,6 +79,8 @@ body:not(.adm) .card:active { transform: scale(.985); }
 /* Tab bawah: ikon aktif diberi alas lembut */
 body:not(.adm) .tabbar a > svg, body:not(.adm) .tabbar .tab-ico { box-sizing: content-box; padding: 3px 14px; border-radius: 999px; transition: background-color .3s var(--ease); }
 body:not(.adm) .tabbar .tab-ico > svg { display: block; }
+/* Badge keranjang: wadah ikon kini berpadding 14px (alas pil), jadi posisi bawaan global.css membuat badge melayang jauh dari ikon */
+body:not(.adm) .tabbar .tab-ico .cart-badge { top: -2px; right: 2px; }
 body:not(.adm) .tabbar a[aria-current="page"] > :is(svg, .tab-ico) { background: color-mix(in srgb, var(--indigo) 11%, transparent); }
 
 /* Permukaan seragam */
@@ -94,8 +96,9 @@ body:not(.adm) .cart .addr textarea, body:not(.adm) .cart .l-img { border-radius
 
 /* Diskon */
 .was { color: var(--muted); font-weight: 500; text-decoration: line-through; }
-body:not(.adm) .card-price .was { font-size: .78em; margin-left: 6px; white-space: nowrap; }
+body:not(.adm) .card-price .was { font-size: .78em; white-space: nowrap; }
 body:not(.adm) .badge-disc { position: absolute; right: 8px; top: 8px; background: #c4321f; color: #fff; font-size: .72rem; font-weight: 700; padding: 4px 8px; border-radius: 999px; }
+@media (min-width: 720px) { body:not(.adm) .badge-disc { right: 12px; top: 12px; font-size: .78rem; padding: 6px 11px; } }
 body:not(.adm) .deal { display: flex; align-items: center; gap: 10px; margin: 0; }
 body:not(.adm) .deal b { color: #c4321f; font-size: .85rem; }
 

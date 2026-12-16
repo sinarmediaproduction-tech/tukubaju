@@ -161,7 +161,7 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=60');
   }
   .search select {
     min-height: var(--ctl-h); border: 1px solid var(--line); border-radius: 999px; padding: 0 10px;
-    background: var(--surface); color: var(--ink); max-width: 118px; font-size: .88rem;
+    background: var(--surface); color: var(--ink); max-width: 128px; font-size: 16px; /* <16px membuat iOS Safari zoom saat dipilih */
   }
   .filters { display: grid; gap: 8px; padding-bottom: 14px; }
   .frow { display: grid; gap: 4px; }
