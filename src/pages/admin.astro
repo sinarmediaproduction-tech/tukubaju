@@ -326,6 +326,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           else if (/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(nav.sub)) openEditor(nav.sub);
         }
         refreshOrderBadge();
+        startOrderWatch();
       }
 
       window.addEventListener('beforeunload', (e) => { if (state.dirty) e.preventDefault(); });
@@ -1211,6 +1212,99 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (error || !count) { b.hidden = true; return; }
         b.textContent = count > 99 ? '99+' : String(count); b.hidden = false;
       }
+      // Ekspor CSV pesanan satu bulan (per tanggal konfirmasi, sama dengan laporan). Satu baris per barang.
+      // Pemisah titik koma + BOM UTF-8 supaya langsung terbaca rapi di Excel berlokal Indonesia dan Google Sheets.
+      async function exportCsv() {
+        const [y, m] = ordMonth.v.split('-').map(Number);
+        const from = new Date(y, m - 1, 1).toISOString(), to = new Date(y, m, 1).toISOString();
+        const q = (extra) => withCost((cols) => sb.from('orders')
+          .select(`code, status, note, created_at, confirmed_at${extra}, order_items(${cols.replace('id, ', '')})`)
+          .in('status', ['dikonfirmasi', 'selesai']).gte('confirmed_at', from).lt('confirmed_at', to).order('confirmed_at').limit(2000));
+        let r = await q(', payment_method, promo_code, discount_amount');
+        if (r.error) r = await q('');
+        if (r.error) throw r.error;
+        const safe = (v) => { const t = String(v ?? '').replace(/\r?\n/g, ' ').trim(); return /^[=+\-@]/.test(t) ? "'" + t : t; };   // cegah rumus tak sengaja di Excel
+        const cell = (v) => { const t = String(v ?? ''); return /[;"\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t; };
+        const tgl = (t) => (t ? new Date(t).toLocaleString('sv-SE', { hour12: false }).slice(0, 16) : '');
+        const head = ['Kode', 'Tgl pesan', 'Tgl konfirmasi', 'Status', 'Pembayaran', 'Produk', 'Warna', 'Ukuran', 'Qty', 'Harga satuan', 'Subtotal', 'Modal satuan', 'Untung', 'Kode promo', 'Potongan pesanan', 'Alamat/catatan'];
+        const lines = [head];
+        for (const o of r.data ?? []) (o.order_items ?? []).forEach((i, n) => lines.push([
+          o.code, tgl(o.created_at), tgl(o.confirmed_at), o.status, o.payment_method || '',
+          safe(i.product_name), safe(i.color), safe(i.size), i.qty, i.price, i.price * i.qty,
+          i.cost_price ?? '', i.cost_price != null ? (i.price - i.cost_price) * i.qty : '',
+          n === 0 ? safe(o.promo_code) : '', n === 0 ? Math.max(0, Number(o.discount_amount) || 0) : '',   // potongan hanya di baris pertama agar tidak terhitung dobel
+          n === 0 ? safe(o.note) : '',
+        ]));
+        if (lines.length === 1) throw new Error('Tidak ada pesanan dikonfirmasi/selesai di bulan ini.');
+        const blob = new Blob(['\ufeff' + lines.map((l) => l.map(cell).join(';')).join('\r\n')], { type: 'text/csv;charset=utf-8' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob); a.download = `pesanan-${ordMonth.v}.csv`;
+        document.body.appendChild(a); a.click(); a.remove();
+        setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+        return lines.length - 1;
+      }
+      // Label/nota kirim siap cetak (ukuran A6): kode pesanan, alamat, daftar barang, dan tagihan COD
+      function printLabel(o) {
+        const st = state.ordSt || {}, items = o.order_items || [];
+        const sub = items.reduce((a, i) => a + i.price * i.qty, 0), dsc = Math.max(0, Number(o.discount_amount) || 0), tot = sub - dsc;
+        const [nama, ...sisa] = String(o.note || '').split('\n');
+        const w = window.open('', '_blank');
+        if (!w) { toast('Pop-up diblokir browser. Izinkan pop-up untuk situs ini, lalu coba lagi.', true); return; }
+        w.document.write(`<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Label ${esc(o.code)}</title>
+<style>
+@page { size: A6; margin: 6mm; }
+* { box-sizing: border-box; } body { margin: 0; font: 13px/1.4 system-ui, 'Segoe UI', sans-serif; color: #111; }
+.box { border: 2px dashed #111; border-radius: 6px; padding: 10px; }
+.top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; border-bottom: 1px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+.top b { font-size: 15px; } .code { font: 700 22px/1 ui-monospace, Consolas, monospace; letter-spacing: .04em; }
+.lbl { font-size: 10px; letter-spacing: .08em; text-transform: uppercase; color: #555; margin: 8px 0 2px; }
+.to { font-size: 15px; white-space: pre-line; } .to strong { font-size: 17px; }
+table { width: 100%; border-collapse: collapse; } td { padding: 2px 0; vertical-align: top; } td:last-child { text-align: right; white-space: nowrap; padding-left: 8px; }
+.tot { border-top: 1px solid #111; margin-top: 6px; padding-top: 6px; display: flex; justify-content: space-between; font-weight: 700; }
+.cod { margin-top: 8px; border: 2px solid #111; padding: 6px; text-align: center; font-weight: 800; font-size: 14px; }
+.foot { margin-top: 8px; font-size: 10px; color: #555; }
+</style></head><body onload="setTimeout(function(){window.print()},200)"><div class="box">
+<div class="top"><b>${esc(st.store_name || 'TukuBaju')}</b><span class="code">${esc(o.code)}</span></div>
+<div class="lbl">Kepada</div><div class="to"><strong>${esc(nama || '(tanpa nama)')}</strong>${sisa.length ? '\n' + esc(sisa.join('\n')) : ''}</div>
+<div class="lbl">Isi paket</div>
+<table>${items.map((i) => `<tr><td>${i.qty}× ${esc(i.product_name)} <span style="color:#555">${esc(i.color)}/${esc(i.size)}</span></td><td>${rp(i.price * i.qty)}</td></tr>`).join('')}</table>
+${dsc ? `<table><tr><td>Promo ${esc(o.promo_code || '')}</td><td>−${rp(dsc)}</td></tr></table>` : ''}
+<div class="tot"><span>Total barang</span><span>${rp(tot)}</span></div>
+${o.payment_method === 'cod' ? `<div class="cod">COD: TAGIH ${rp(tot)}${o.free_shipping ? '' : ' + ongkir'}</div>` : o.payment_method === 'transfer' ? '<div class="foot">Pembayaran: transfer bank</div>' : ''}
+<div class="foot">Dipesan ${esc(new Date(o.created_at).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }))}</div>
+</div></body></html>`);
+        w.document.close();
+      }
+      // Pemantau pesanan baru: tanya database tiap 30 detik selama panel admin terbuka (tanpa migrasi).
+      // Pesanan baru memunculkan toast, bunyi pendek, notifikasi browser (jika diizinkan), dan angka di judul tab.
+      const ordWatch = { ids: null, unseen: 0, base: document.title };
+      function beep() {
+        try {
+          const c = new (window.AudioContext || window.webkitAudioContext)(), o = c.createOscillator(), g = c.createGain();
+          o.type = 'sine'; o.frequency.value = 880; g.gain.setValueAtTime(.15, c.currentTime); g.gain.exponentialRampToValueAtTime(.001, c.currentTime + .5);
+          o.connect(g); g.connect(c.destination); o.start(); o.stop(c.currentTime + .5);
+        } catch {}
+      }
+      async function pollNewOrders() {
+        if (sessionLost || loggingOut) return;
+        const { data, error } = await sb.from('orders').select('id, code').eq('status', 'menunggu').order('created_at', { ascending: false }).limit(50);
+        if (error || !data) return;
+        const now = new Set(data.map((o) => o.id));
+        const fresh = ordWatch.ids ? data.filter((o) => !ordWatch.ids.has(o.id)) : [];   // polling pertama hanya menjadi acuan, tidak membunyikan apa pun
+        ordWatch.ids = now;
+        refreshOrderBadge();
+        if (!fresh.length) return;
+        const teks = fresh.length === 1 ? `Pesanan baru ${fresh[0].code}` : `${fresh.length} pesanan baru`;
+        toast(teks); beep();
+        if (document.hidden) { ordWatch.unseen += fresh.length; document.title = `(${ordWatch.unseen}) ${ordWatch.base}`; }
+        if ('Notification' in window && Notification.permission === 'granted') { try { new Notification(teks, { body: 'Buka panel admin untuk mengonfirmasi.', tag: 'tk-order' }); } catch {} }
+        if (state.tab === 'pesanan' && ['menunggu', 'semua'].includes(ordFilter.v)) renderOrders({ keepReport: true });
+      }
+      function startOrderWatch() {
+        if (ordWatch.on) return; ordWatch.on = true;
+        pollNewOrders(); setInterval(pollNewOrders, 30000);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) { ordWatch.unseen = 0; document.title = ordWatch.base; pollNewOrders(); } });
+      }
       // Laporan bulanan: pesanan dikonfirmasi/selesai, dihitung per tanggal konfirmasi
       async function loadReport() {
         const [y, m] = ordMonth.v.split('-').map(Number);
@@ -1461,8 +1555,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           .map((d) => [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })]);
         const btns = (o) => ({
           menunggu: `<button class="chip" data-act="konfirmasi">Konfirmasi (kurangi stok)</button><button class="chip adm-danger" data-act="batal">Batal</button>`,
-          dikonfirmasi: `<button class="chip" data-act="nota">Unduh nota (JPEG)</button><button class="chip" data-act="selesai">Tandai selesai</button><button class="chip adm-danger" data-act="batal">Batalkan &amp; kembalikan stok</button>`,
-          selesai: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
+          dikonfirmasi: `<button class="chip" data-act="label">Cetak label</button><button class="chip" data-act="nota">Unduh nota (JPEG)</button><button class="chip" data-act="selesai">Tandai selesai</button><button class="chip adm-danger" data-act="batal">Batalkan &amp; kembalikan stok</button>`,
+          selesai: `<button class="chip" data-act="label">Cetak label</button><button class="chip adm-danger" data-act="hapus">Hapus</button>`,
           batal: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
         })[o.status];
         // Pesan WhatsApp siap kirim per status. Nomor pembeli tidak disimpan, jadi pesan dibuka lewat wa.me tanpa nomor:
@@ -1495,7 +1589,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <div class="adm-top"><div><h2>Pesanan</h2><p class="adm-desc">Pantau pesanan masuk dan laporan untung bulanan.</p></div><button class="chip" id="ordRefresh">Muat ulang</button></div>
           <section class="adm-card ord-report" aria-label="Laporan untung">
             <div class="ord-rep-top"><strong>Laporan untung</strong>
-              <select id="repMonth" class="st-sort" aria-label="Bulan laporan">${bulan.map(([v, t]) => `<option value="${v}" ${v === ordMonth.v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select></div>
+              <span class="ord-rep-act"><select id="repMonth" class="st-sort" aria-label="Bulan laporan">${bulan.map(([v, t]) => `<option value="${v}" ${v === ordMonth.v ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select><button type="button" class="chip" id="repCsv">Unduh CSV</button></span></div>
             <div class="st-stats" id="repBody"><p class="adm-sub">Memuat…</p></div>
             <p class="adm-sub" id="repNote"></p>
           </section>
@@ -1503,6 +1597,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             ${['menunggu', 'dikonfirmasi', 'selesai', 'batal', 'semua'].map((s) => `<button class="chip" data-f="${s}" aria-pressed="${ordFilter.v === s}">${s === 'semua' ? 'Semua' : ORD_STATUS[s]}</button>`).join('')}
           </div>
           <p class="adm-sub ord-help">Pesanan masuk saat pembeli menekan tombol kirim ke WhatsApp. Cocokkan kodenya dengan chat pembeli. Stok baru berkurang setelah Anda menekan “Konfirmasi”.</p>
+          ${'Notification' in window && Notification.permission !== 'granted' && Notification.permission !== 'denied' ? '<p class="adm-sub ord-help"><button type="button" class="chip" id="ordNotif">Aktifkan notifikasi pesanan baru</button></p>' : ''}
           <div class="adm-list ord-list">${rows.length ? rows.map((o) => `
             <div class="adm-card ord ord-s-${o.status}" data-id="${o.id}">
               <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span>${o.status === 'menunggu' && Date.now() - new Date(o.created_at).getTime() > 2 * 3600e3 ? `<span class="ord-late" title="Belum dikonfirmasi, saatnya follow-up">Menunggu ${esc(ago(o.created_at).replace(' lalu', ''))}</span>` : ''}${o.payment_method ? `<span class="ord-pay ord-pay-${o.payment_method}">${o.payment_method === 'cod' ? 'COD' : 'Transfer'}</span>` : ''}</div>
@@ -1517,6 +1612,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
               ${waItems(o).length ? `<div class="adm-acts ord-wa"><span class="adm-sub">Pesan WhatsApp:</span>${waItems(o).map(([k, t]) => `<button class="chip chip-wa" data-wa="${k}">${t}</button>`).join('')}</div>` : ''}
             </div>`).join('') : '<p class="empty">Belum ada pesanan di sini.</p>'}</div>`;
         $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };
+        $('#repCsv').onclick = async (e) => {
+          const b = e.currentTarget, t = b.textContent; b.disabled = true; b.textContent = 'Menyiapkan…';
+          try { const n = await exportCsv(); toast(`CSV diunduh (${n} baris barang)`); } catch (err) { toast(errMsg(err), true); }
+          b.disabled = false; b.textContent = t;
+        };
+        const nb = $('#ordNotif');
+        if (nb) nb.onclick = async () => { try { const p = await Notification.requestPermission(); toast(p === 'granted' ? 'Notifikasi aktif selama panel admin terbuka' : 'Notifikasi tidak diizinkan', p !== 'granted'); } catch {} nb.parentElement.remove(); };
         $('#repMonth').onchange = (e) => { ordMonth.v = e.target.value; loadReport(); };
         if (oldRep != null) { $('#repBody').innerHTML = oldRep; $('#repNote').innerHTML = oldNote ?? ''; } else loadReport();
         $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b && b.getAttribute('aria-pressed') !== 'true') { ordFilter.v = b.dataset.f; $$('#ordFilter .chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); renderOrders({ keepReport: true }); } };
@@ -1534,6 +1636,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const b = e.target.closest('[data-act]');
           if (!b) return;
           const id = b.closest('.ord').dataset.id, act = b.dataset.act;
+          if (act === 'label') { const o = rows.find((r) => r.id === id); if (o) printLabel(o); return; }
           if (act === 'nota') {
             const o = rows.find((r) => r.id === id);
             if (!o) return;
@@ -2728,6 +2831,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   /* laporan untung */
   .ord-report { padding: 16px; gap: 12px; }
   .ord-rep-top strong { font-size: 1rem; }
+  .ord-rep-act { display: flex; align-items: center; gap: 8px; }
   .ord-rep-top .st-sort { min-height: 40px; max-width: 190px; }
 
   /* kartu pesanan: garis warna status di kiri */

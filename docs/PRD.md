@@ -94,8 +94,12 @@ Login lewat Supabase Auth; hanya akun yang terdaftar di tabel `admins` yang dapa
 | A-18 | Tab Pesanan: tombol pesan WhatsApp siap kirim per status (stok ready, tanya kelanjutan, minta bukti transfer, barang dikirim, minta testimoni); penanda pesanan menunggu >2 jam | Ada |
 | A-19 | Tab **Promo**: buat/ubah/nonaktifkan/hapus kode promo (jenis, minimal belanja, maks. potongan, kuota, masa berlaku); batas gratis ongkir di Pengaturan > Pembayaran | Ada |
 | A-20 | Isian panduan ukuran di editor produk | Ada |
+| A-21 | Tab Pesanan: tombol "Unduh CSV" di laporan, berisi pesanan dikonfirmasi/selesai pada bulan terpilih (satu baris per barang: harga, modal, untung, promo, alamat). Pemisah `;` + BOM UTF-8 agar langsung rapi di Excel/Google Sheets untuk pembukuan bulanan; tanpa migrasi | Ada |
+| A-22 | Notifikasi pesanan baru selama panel admin terbuka: database dicek tiap 30 detik; pesanan baru memunculkan toast, bunyi, notifikasi browser (setelah admin mengizinkan lewat tombol di tab Pesanan), dan angka di judul tab; tanpa migrasi | Ada |
+| A-23 | Tombol "Cetak label" pada pesanan dikonfirmasi/selesai: halaman cetak A6 berisi kode `TK-XXXXXX`, alamat, daftar barang, total, dan tagihan COD | Ada |
 | A-15 | Status pembayaran, ongkir, dan resi di tab Pesanan; tombol "Buat resi" | Rencana |
 | A-16 | Pengaturan asal pengiriman, kurir aktif, dan Midtrans | Rencana |
+| A-24 | Notifikasi pesanan baru saat panel admin **tertutup**: web push (butuh kunci VAPID, tabel langganan, dan pengirim di sisi server) atau pesan WhatsApp otomatis ke admin (butuh WhatsApp Business API). A-22 hanya bekerja selagi panel terbuka | Rencana |
 
 ## 6. Alur utama
 
