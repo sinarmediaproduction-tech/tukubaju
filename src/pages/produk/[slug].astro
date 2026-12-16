@@ -5,13 +5,11 @@ import { rupiah, afterDisc } from '../../lib/format';
 import ProductCard from '../../components/ProductCard.astro';
 
 const { slug } = Astro.params;
-const [{ data: p, error }, s] = await Promise.all([supabase
-  .from('products')
-  .select('id, name, slug, description, base_price, discount_percent, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)')
-  .eq('slug', slug!)
-  .eq('is_published', true)
-  .maybeSingle(), getSettings()]);
-
+const COLS = 'id, name, slug, description, base_price, discount_percent, categories(name, slug), product_variants(id, size, color, color_hex, price, stock, is_active), product_images(storage_path, alt, color, sort_order)';
+const load = (cols: string) => supabase.from('products').select(cols).eq('slug', slug!).eq('is_published', true).maybeSingle();
+let [{ data: p, error }, s] = await Promise.all([load(COLS + ', size_guide'), getSettings()]);
+// Kolom size_guide belum ada (migrasi 2026-12-22_size_guide.sql belum dijalankan): muat tanpa panduan ukuran
+if (error && /size_guide/i.test(error.message ?? '')) ({ data: p, error } = await load(COLS));
 if (error && supabaseConfigured) return new Response('Layanan sedang gangguan, coba lagi sebentar.', { status: 503 });
 if (!p) return Astro.rewrite('/404');
 // Boleh di-cache sebentar supaya hemat kuota Supabase (harus diatur di halaman, bukan di layout).
@@ -42,6 +40,10 @@ if (cat) {
   const { data } = await supabase.from('catalog_products').select('slug, name, min_price, total_stock, sizes, colors, cover_path, category_name, discount_percent').eq('category_slug', cat.slug).neq('slug', p.slug).limit(4);
   related = data ?? [];
 }
+// Panduan ukuran: satu baris per ukuran, kolom dipisah |, baris pertama = judul kolom
+const guide: string[][] = String((p as any).size_guide ?? '').split('\n')
+  .map((l: string) => l.split('|').map((c: string) => c.trim()))
+  .filter((r: string[]) => r.some(Boolean)).slice(0, 15).map((r: string[]) => r.slice(0, 6));
 const stockOf = (c: string, sz: string) => variants.find((v) => v.color === c && v.size === sz)?.stock ?? 0;
 // Data terstruktur agar Google bisa menampilkan harga & ketersediaan
 const ld = {
@@ -60,6 +62,7 @@ const config = {
   wa: s.whatsapp_number,
   template: s.wa_message_template,
   minPrice, minWas,
+  low: 5,
   name: p.name,
   store: s.store_name,
   slug: p.slug,
@@ -140,6 +143,24 @@ const config = {
         </fieldset>
       )}
 
+      {guide.length > 1 && (
+        <details class="sizeguide">
+          <summary>Panduan ukuran</summary>
+          <div class="sg-scroll">
+            <table>
+              <thead><tr>{guide[0].map((h) => <th scope="col">{h}</th>)}</tr></thead>
+              <tbody>{guide.slice(1).map((r) => <tr>{r.map((c, i) => i === 0 ? <th scope="row">{c}</th> : <td>{c}</td>)}</tr>)}</tbody>
+            </table>
+          </div>
+          <p class="hint">Ukuran dalam cm, diukur datar. Beda 1–2 cm itu wajar. Ragu antara dua ukuran? Tanya admin lewat WhatsApp.</p>
+        </details>
+      )}
+
+      <p class="notify" id="notify" hidden>
+        <span id="notifyTxt"></span>
+        <a class="btn btn-wa" id="notifyBtn" href="#" target="_blank" rel="noopener">Kabari saya lewat WhatsApp</a>
+      </p>
+
       <div class="buybar">
         <div class="bb-info">
           <strong id="barPrice">{rupiah(minPrice)}</strong>
@@ -168,7 +189,7 @@ const config = {
                     <th scope="row">{hex && <i style={`background:${hex}`}></i>}{c}</th>
                     {sizes.map((sz) => {
                       const n = stockOf(c, sz);
-                      return <td><button type="button" data-c={c} data-s={sz} disabled={n <= 0} aria-label={`${c} ${sz}: ${n <= 0 ? 'habis' : n <= 3 ? `sisa ${n}` : 'tersedia'}`}>{n <= 0 ? '–' : n <= 3 ? `Sisa ${n}` : '✓'}</button></td>;
+                      return <td><button type="button" data-c={c} data-s={sz} disabled={n <= 0} aria-label={`${c} ${sz}: ${n <= 0 ? 'habis' : n <= 5 ? `sisa ${n}` : 'tersedia'}`}>{n <= 0 ? '–' : n <= 5 ? `Sisa ${n}` : '✓'}</button></td>;
                     })}
                   </tr>
                 ))}
@@ -231,8 +252,10 @@ const config = {
         cartBtn.setAttribute('aria-disabled', v && v.stock > 0 ? 'false' : 'true');
         const setPrice = (n, w) => { if ($('#was')) $('#was').textContent = fmt(w); $('#price').textContent = fmt(n); $('#barPrice').textContent = fmt(n); };
         if (v && v.stock > 0) {
+          $('#notify').hidden = true;
           setPrice(v.price, v.was);
-          $('#stock').textContent = v.stock <= 3 ? `Sisa ${v.stock}, segera pesan.` : `Stok tersedia.`;
+          $('#stock').textContent = v.stock <= cfg.low ? `Stok tinggal ${v.stock}, segera pesan.` : `Stok tersedia.`;
+          $('#stock').classList.toggle('stock-low', v.stock <= cfg.low);
           wa.href = '/keranjang#checkout';
           wa.setAttribute('aria-disabled', 'false'); wa.removeAttribute('tabindex');
           wa.textContent = 'Checkout Sekarang';
@@ -241,6 +264,15 @@ const config = {
           wa.textContent = soldOut ? 'Stok habis' : !state.color ? 'Pilih warna dulu' : !state.size ? 'Pilih ukuran dulu' : 'Pilih kombinasi lain';
           setPrice(cfg.minPrice, cfg.minWas);
           $('#stock').textContent = soldOut ? 'Stok habis.' : v ? 'Kombinasi ini sedang habis.' : 'Pilih warna dan ukuran.';
+          $('#stock').classList.remove('stock-low');
+          // "Kabari saya": produk habis seluruhnya, atau kombinasi yang dipilih habis
+          const nb = $('#notify');
+          if (soldOut || v) {
+            const what = v ? `${cfg.name} (warna ${v.color}, ukuran ${v.size})` : cfg.name;
+            $('#notifyTxt').textContent = v ? 'Kombinasi ini habis. Mau dikabari kalau ready lagi?' : 'Produk ini sedang habis. Mau dikabari kalau ready lagi?';
+            $('#notifyBtn').href = `https://wa.me/${cfg.wa}?text=` + encodeURIComponent(`Halo kak, saya mau tanya: ${what} kapan ready lagi? Mohon dikabari ya.\n\nLink produk:\n${cfg.link}`);
+            nb.hidden = false;
+          } else nb.hidden = true;
           wa.href = '#'; wa.setAttribute('aria-disabled', 'true'); wa.setAttribute('tabindex', '-1');
         }
       }
@@ -552,6 +584,18 @@ const config = {
   .bb-info { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; line-height: 1.25; }
   .bb-info strong { flex: none; font-family: var(--font-head); font-size: 1.2rem; letter-spacing: -.01em; }
   .stock { margin: 0; min-width: 0; text-align: right; color: var(--muted); font-size: .8rem; }
+  .stock.stock-low { color: #b42318; font-weight: 600; }
+  .sizeguide { margin: 4px 0 14px; border: 1px solid var(--line); border-radius: 12px; padding: 0 14px; }
+  .sizeguide summary { cursor: pointer; padding: 12px 0; font-weight: 600; font-size: .92rem; min-height: 44px; display: flex; align-items: center; }
+  .sg-scroll { overflow-x: auto; }
+  .sizeguide table { border-collapse: collapse; width: 100%; font-size: .88rem; }
+  .sizeguide th, .sizeguide td { padding: 8px 10px; text-align: center; border-top: 1px solid var(--line); white-space: nowrap; }
+  .sizeguide thead th { font-weight: 600; color: var(--muted); border-top: 0; }
+  .sizeguide tbody th { font-weight: 700; text-align: left; }
+  .sizeguide .hint { margin: 8px 0 12px; }
+  .notify { margin: 4px 0 14px; padding: 12px 14px; border-radius: 12px; background: var(--surface); display: grid; gap: 10px; font-size: .92rem; }
+  .notify[hidden] { display: none; }
+  .notify .btn { justify-self: start; }
   .bb-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .buybar .btn { min-height: 48px; padding: 0 10px; white-space: nowrap; font-size: .92rem; }
   .buybar .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); }

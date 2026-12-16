@@ -33,9 +33,10 @@ export const POST: APIRoute = async ({ request, url }) => {
   const id = String(body?.order ?? '');
   if (!UUID.test(id)) return reply(400, { error: 'data' });
 
-  const { data: o, error } = await sb.from('orders')
-    .select('id, code, status, meta_fbp, meta_fbc, meta_ua, meta_url, meta_purchase_sent_at, order_items(variant_id, product_name, price, qty)')
-    .eq('id', id).maybeSingle();
+  const cols = 'id, code, status, meta_fbp, meta_fbc, meta_ua, meta_url, meta_purchase_sent_at, order_items(variant_id, product_name, price, qty)';
+  let { data: o, error } = await sb.from('orders').select(cols + ', discount_amount').eq('id', id).maybeSingle();
+  // Kolom discount_amount belum ada (migrasi 2026-12-23_promo.sql belum dijalankan): ambil tanpa potongan promo
+  if (error && /discount_amount/i.test(error.message ?? '')) ({ data: o, error } = await sb.from('orders').select(cols).eq('id', id).maybeSingle());
   // Kolom meta_* belum ada: migrasi 2026-12-20_meta_capi.sql belum dijalankan
   if (error) return reply(200, { ok: false, skipped: 'migrasi' });
   if (!o) return reply(404, { error: 'tidak ada' });
@@ -43,7 +44,7 @@ export const POST: APIRoute = async ({ request, url }) => {
   if (o.meta_purchase_sent_at) return reply(200, { ok: true, skipped: 'sudah' });
 
   const items = (o.order_items ?? []) as { variant_id: string | null; product_name: string; price: number; qty: number }[];
-  const value = items.reduce((t, i) => t + i.price * i.qty, 0);
+  const value = items.reduce((t, i) => t + i.price * i.qty, 0) - Math.max(0, Number((o as any).discount_amount) || 0);
   if (!(value > 0)) return reply(200, { ok: true, skipped: 'nilai' });
 
   const r = await sendMeta(s.meta_pixel_id, {

@@ -71,7 +71,7 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
         let mem = [];  // cadangan kalau localStorage diblokir (mis. mode privat tertentu)
         const read = () => { try { return clean(JSON.parse(localStorage.getItem(KEY))); } catch { return mem; } };
         const fire = () => document.dispatchEvent(new CustomEvent('tk:cart'));
-        const write = (items) => { mem = items; try { localStorage.setItem(KEY, JSON.stringify(items)); } catch {} fire(); };
+        const write = (items) => { mem = items; try { localStorage.setItem(KEY, JSON.stringify(items)); if (items.length) localStorage.setItem('tk-cart-ts', String(Date.now())); } catch {} fire(); };  // tk-cart-ts: kapan keranjang terakhir diubah (untuk pengingat keranjang)
         window.tkCart = {
           MAX_QTY, MAX_LINES,
           items: read,
@@ -119,19 +119,49 @@ const ogImage = image && !image.endsWith('.svg') ? new URL(image, Astro.url).hre
             return 'TK-' + [...b].map((x) => ABC[x & 31]).join('');
           },
           // items: [{v: id varian, q: jumlah}]. Gagal diam-diam: pesan WhatsApp tetap jalan.
-          send(code, items, source, note, payment) {
+          send(code, items, source, note, payment, promo) {
             try { window.tkAds?.lead(code, source); } catch {}
             try { window.tkFunnel?.('order'); } catch {}
+            // Isi keranjang yang sudah dipesan: pengingat keranjang tidak menawarkannya lagi
+            try { localStorage.setItem('tk-cart-sent', JSON.stringify(window.tkCart.items())); } catch {}
             let nt; try { nt = localStorage.getItem('tk-no-visit') ? 1 : undefined; } catch {}
             try {
               fetch('/pesan', {
                 method: 'POST', keepalive: true,
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ code, items, source, note: note || undefined, payment: payment || undefined, nt }),
+                body: JSON.stringify({ code, items, source, note: note || undefined, payment: payment || undefined, promo: promo || undefined, nt }),
               }).catch(() => {});
             } catch {}
           },
         };
+      })();
+      // Pengingat keranjang: pembeli yang kembali dengan barang di keranjang (tidak diubah >20 menit, belum dipesan)
+      // melihat pita kecil di atas halaman. Tanpa server: hanya membaca localStorage. Ditutup = tidak muncul lagi di sesi ini.
+      (() => {
+        if (window.__tkAb) return;
+        window.__tkAb = true;
+        const GAP = 20 * 60 * 1000;
+        document.addEventListener('astro:page-load', () => {
+          document.querySelectorAll('.ab').forEach((e) => e.remove());
+          const p = location.pathname;
+          if (document.body.classList.contains('adm') || p.startsWith('/keranjang') || p.startsWith('/admin')) return;
+          const items = window.tkCart && window.tkCart.items();
+          if (!items || !items.length) return;
+          try {
+            if (sessionStorage.getItem('tk-ab-x')) return;
+            if (localStorage.getItem('tk-cart-sent') === JSON.stringify(items)) return;
+            const ts = +localStorage.getItem('tk-cart-ts') || 0;
+            if (ts && Date.now() - ts < GAP) return;
+          } catch {}
+          const main = document.querySelector('main');
+          if (!main) return;
+          const n = items.reduce((a, i) => a + i.q, 0);
+          const d = document.createElement('div');
+          d.className = 'ab'; d.setAttribute('role', 'status');
+          d.innerHTML = '<span>Keranjangmu masih menunggu: <b>' + n + ' barang</b>.</span><a href="/keranjang">Lanjutkan pesanan</a><button type="button" aria-label="Tutup pengingat">×</button>';
+          d.querySelector('button').onclick = () => { try { sessionStorage.setItem('tk-ab-x', '1'); } catch {} d.remove(); };
+          main.prepend(d);
+        });
       })();
     </script>
     {adsOn && <script is:inline define:vars={{ ads }}>

@@ -144,6 +144,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       const NAV = [
         { id: 'dashboard', label: 'Ringkasan', g: 0, main: true, ico: '<rect x="4" y="4" width="7" height="9" rx="1.6"/><rect x="13" y="4" width="7" height="5" rx="1.6"/><rect x="13" y="11" width="7" height="9" rx="1.6"/><rect x="4" y="15" width="7" height="5" rx="1.6"/>' },
         { id: 'pesanan', label: 'Pesanan', g: 0, main: true, badge: true, ico: '<path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1z"/><path d="M9.5 9h5M9.5 13h3.5"/>' },
+        { id: 'promo', label: 'Promo', g: 0, ico: '<path d="M3.5 12.5V5.5a1 1 0 0 1 1-1h7l8 8-7 7z"/><circle cx="8" cy="9" r="1.3"/>' },
         { id: 'pengunjung', label: 'Pengunjung', g: 0, ico: '<circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c0-3.2 2.5-5.2 5.5-5.2s5.5 2 5.5 5.2M16 5.8a3 3 0 0 1 0 5.6M17.5 14.2c2 .6 3.3 2.3 3.3 4.8"/>' },
         { id: 'produk', label: 'Produk', g: 1, main: true, ico: '<path d="M5.5 8.5h13l-1 11.5h-11zM9 8.5V7a3 3 0 0 1 6 0v1.5"/>' },
         { id: 'stok', label: 'Stok', g: 1, main: true, ico: '<path d="M3.5 8 12 4l8.5 4v8L12 20l-8.5-4z"/><path d="M3.5 8 12 12l8.5-4M12 12v8"/>' },
@@ -356,7 +357,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         setHash(tab);
         markTab(tab);
         if (changed) { state.animNext = true; topNow(); }   // halaman baru mulai dari atas, dengan animasi masuk
-        ({ dashboard: renderDash, pesanan: renderOrders, pengunjung: renderVisits, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
+        ({ dashboard: renderDash, pesanan: renderOrders, promo: renderPromos, pengunjung: renderVisits, produk: renderProducts, stok: renderStok, kategori: renderCats, pengaturan: renderSettings })[tab]();
       }
 
       // ---------------------------------------------------------------- produk: daftar
@@ -627,8 +628,10 @@ Astro.response.headers.set('Cache-Control', 'no-store');
 
       async function openEditor(id) {
         setHash('produk/' + (id || 'baru'));
-        ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', base_price: '', discount_percent: '', cost_price: '', is_published: false, is_featured: false },
+        ed = { id, form: { name: '', slug: '', slugTouched: false, category_id: '', description: '', size_guide: '', base_price: '', discount_percent: '', cost_price: '', is_published: false, is_featured: false },
                variants: [], images: [], removedImgs: [], removedVariantIds: [] };
+        // Kolom panduan ukuran baru ada setelah migrasi 2026-12-22_size_guide.sql dijalankan
+        if (state.guideOk === undefined) { const r = await sb.from('products').select('size_guide').limit(1); state.guideOk = !r.error; }
         state.animNext = true; topNow();
         if (id) {
           $('#view').innerHTML = skel(3);   // respon langsung terasa, data produk menyusul
@@ -636,7 +639,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             .select('*, product_variants(*), product_images(*)').eq('id', id).single();
           if (error) { toast(errMsg(error), true); ed = null; go(state.tab); return; }
           ed.created_at = p.created_at;
-          ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '',
+          ed.form = { name: p.name, slug: p.slug, slugTouched: true, category_id: p.category_id || '', description: p.description || '', size_guide: p.size_guide || '',
                       base_price: p.base_price, discount_percent: p.discount_percent || '', cost_price: '', is_published: p.is_published, is_featured: p.is_featured };
           // Modal diambil dari daftar yang sudah dimuat (loadAll), bukan query terpisah: kalau query itu gagal,
           // kolom modal kosong dan menyimpan produk akan ikut menghapus modal yang tersimpan.
@@ -707,6 +710,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             </div>
             <p class="adm-sub profit-hint" id="profit-hint" aria-live="polite"></p>
             <label>Deskripsi<textarea name="description" rows="4" placeholder="Bahan, potongan, ukuran model, dll. Satu baris = satu paragraf.">${esc(f.description)}</textarea></label>
+            ${state.guideOk ? `<label>Panduan ukuran (opsional)<textarea name="size_guide" rows="5" maxlength="1500" placeholder="Ukuran | Lebar dada (cm) | Panjang (cm)&#10;M | 52 | 70&#10;L | 55 | 72" spellcheck="false">${esc(f.size_guide)}</textarea></label>
+            <p class="adm-sub">Satu baris per ukuran, kolom dipisah tanda <b>|</b>. Baris pertama = judul kolom. Tampil sebagai tabel di halaman produk. <button type="button" class="chip" id="sg-fill">Isi contoh</button></p>` : `<p class="adm-sub">Panduan ukuran belum aktif di database. Jalankan supabase/migrations/2026-12-22_size_guide.sql di Supabase &gt; SQL Editor, lalu muat ulang halaman ini.</p>`}
             <div class="adm-checks">
               <label><input type="checkbox" name="is_published" ${f.is_published ? 'checked' : ''}> Tayang di toko</label>
               <label><input type="checkbox" name="is_featured" ${f.is_featured ? 'checked' : ''}> Unggulan (tampil di beranda)</label>
@@ -831,6 +836,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           const u = m === '' || j === '' ? null : untungOf(Math.floor((Math.round(+j) * (100 - dc) + 50) / 100), Math.round(+m));
           el.innerHTML = u ? `Untung per pcs: <b class="${u.rp < 0 ? 'adm-bad' : 'adm-good'}">${untungTxt(u)}</b>${u.rp < 0 ? ' — harga jual di bawah modal' : ''}. Pembeli hanya melihat harga jual.` : 'Isi harga dasar untuk melihat keuntungan. Pembeli hanya melihat harga jual.';
         };
+        const sgFill = $('#sg-fill');
+        if (sgFill) sgFill.onclick = () => { const t = form.elements.size_guide; if (t.value.trim() && !confirm('Ganti isi panduan ukuran dengan contoh?')) return; t.value = 'Ukuran | Lebar dada (cm) | Panjang (cm)\nS | 48 | 66\nM | 52 | 69\nL | 56 | 72\nXL | 60 | 75'; t.dispatchEvent(new Event('input', { bubbles: true })); };
         form.elements.base_price.addEventListener('input', hint); form.elements.cost_price.addEventListener('input', hint); form.elements.discount_percent.addEventListener('input', hint); hint();
         const ubah = () => { state.dirty = true; };
         form.addEventListener('input', ubah);
@@ -860,6 +867,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const f = $('#pf'); if (!f) return;
         Object.assign(ed.form, {
           name: f.elements.name.value, slug: f.elements.slug.value, category_id: f.elements.category_id.value, description: f.elements.description.value,
+          size_guide: f.elements.size_guide ? f.elements.size_guide.value : (ed.form.size_guide || ''),
           base_price: unN(f.elements.base_price.value), cost_price: unN(f.elements.cost_price.value), discount_percent: f.elements.discount_percent.value, is_published: f.elements.is_published.checked, is_featured: f.elements.is_featured.checked,
         });
         ed.variants = $$('.v-row', f).map((r) => {
@@ -1080,6 +1088,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (modal !== null && !state.costOk) return toast(state.costMissing
           ? 'Harga dasar belum siap di database (tabel belum dibuat atau izinnya belum diberikan). Jalankan 2026-12-10_product_cost.sql dan 2026-12-10_fix_grants.sql di Supabase dulu.'
           : 'Harga dasar belum bisa disimpan karena gagal dimuat tadi. Muat ulang halaman admin, lalu coba lagi.', true);
+        const guide = String(f.size_guide || '').trim();
+        if (guide.length > 1500) return toast('Panduan ukuran terlalu panjang (maks. 1500 huruf).', true);
+        if (guide && guide.split('\n').filter((l) => l.trim()).length < 2) return toast('Panduan ukuran: isi baris judul kolom dan minimal satu baris ukuran.', true);
         const disc = Number(f.discount_percent || 0);
         if (!Number.isInteger(disc) || disc < 0 || disc > 90) return toast('Diskon harus angka bulat 0–90.', true);
         const seen = new Set();
@@ -1093,7 +1104,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         btn.disabled = true; btn.textContent = 'Menyimpan…';
         try {
           const row = { name: f.name.trim(), slug: f.slug, category_id: f.category_id || null, description: f.description.trim() || null,
-                        base_price: price, discount_percent: disc, is_published: f.is_published, is_featured: f.is_featured };
+                        base_price: price, discount_percent: disc, is_published: f.is_published, is_featured: f.is_featured,
+                        ...(state.guideOk ? { size_guide: guide || null } : {}) };
           let id = ed.id;
           if (id) {
             const { error } = await sb.from('products').update(row).eq('id', id); if (error) throw error;
@@ -1186,6 +1198,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (r.error && /cost_price/i.test(r.error.message || '')) { r = await build(ORD_COLS); r.noCost = true; }
         return r;
       }
+      // Potongan promo per pesanan (kolom discount_amount, migrasi 2026-12-23_promo.sql). Belum ada: ambil tanpa potongan.
+      async function withDisc(build) {
+        let r = await build(', discount_amount');
+        if (r.error && /discount_amount/i.test(r.error.message || '')) r = await build('');
+        return r;
+      }
       async function refreshOrderBadge() {
         const { count, error } = await sb.from('orders').select('id', { count: 'exact', head: true }).eq('status', 'menunggu');
         const b = $('#ordBadge');
@@ -1197,9 +1215,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
       async function loadReport() {
         const [y, m] = ordMonth.v.split('-').map(Number);
         const from = new Date(y, m - 1, 1).toISOString(), to = new Date(y, m, 1).toISOString();
-        const { data, error, noCost } = await withCost((cols) => sb.from('orders')
-          .select(`id, order_items(${cols})`).in('status', ['dikonfirmasi', 'selesai'])
-          .gte('confirmed_at', from).lt('confirmed_at', to).limit(1000));
+        const { data, error, noCost } = await withDisc((d) => withCost((cols) => sb.from('orders')
+          .select(`id${d}, order_items(${cols})`).in('status', ['dikonfirmasi', 'selesai'])
+          .gte('confirmed_at', from).lt('confirmed_at', to).limit(1000)));
         const body = $('#repBody'), note = $('#repNote');
         if (!body || state.tab !== 'pesanan' || $('#repMonth')?.value !== ordMonth.v) return;
         if (error) { body.innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
@@ -1208,6 +1226,13 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           omzet += i.price * i.qty; pcs += i.qty;
           if (i.cost_price != null) { modal += i.cost_price * i.qty; untung += (i.price - i.cost_price) * i.qty; omzetOk += i.price * i.qty; }
           else tanpa += i.qty;
+        }
+        // Potongan promo mengurangi omzet; untung dikurangi hanya untuk pesanan yang punya barang bermodal
+        for (const o of data ?? []) {
+          const dsc = Math.max(0, Number(o.discount_amount) || 0);
+          if (!dsc) continue;
+          omzet -= dsc;
+          if ((o.order_items ?? []).some((i) => i.cost_price != null)) { untung -= dsc; omzetOk -= dsc; }
         }
         const pct = omzetOk > 0 ? Math.round(untung / omzetOk * 100) : 0;
         body.innerHTML = `
@@ -1276,6 +1301,8 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         };
         let pcs = 0, total = 0;
         for (const i of o.order_items || []) { pcs += i.qty; total += i.price * i.qty; }
+        const potong = Math.max(0, Number(o.discount_amount) || 0);
+        total -= potong;
 
         // kepala: identitas toko di atas kartu
         y = 38; set(22, 700, '#fff', 'center');
@@ -1333,6 +1360,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           y += 30;
         }
         y -= 6; ctx.strokeStyle = rule; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(X0, y); ctx.lineTo(X1, y); ctx.stroke();
+        if (potong) {
+          y += 26; set(14, 400, muted); ctx.fillText(`Promo${o.promo_code ? ' ' + o.promo_code : ''}`, X0, y);
+          set(14, 700, ink, 'right'); ctx.fillText('−' + rp(potong), X1, y);
+        }
+        if (o.free_shipping) {
+          y += 26; set(14, 400, muted); ctx.fillText('Ongkir', X0, y);
+          set(14, 700, ink, 'right'); ctx.fillText('Gratis', X1, y);
+        }
         y += 30; set(15, 700); ctx.fillText('Total', X0, y);
         set(18, 700, bg, 'right'); ctx.fillText(rp(total), X1, y);
 
@@ -1393,15 +1428,19 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         // Ganti filter/muat ulang: isi lama tetap tampil sampai data baru siap (tanpa berkedip)
         if (!view.querySelector('.ord-report')) view.innerHTML = skel(4);
         else view.querySelector('.ord-list')?.classList.add('ord-wait');
-        let withPay = true;
+        let withPay = true, withPromo = true;
+        // Data toko (nama, rekening) untuk templat pesan WhatsApp; cukup dimuat sekali
+        if (!state.ordSt) { try { const { data } = await sb.from('store_settings').select('store_name, bank_accounts, payment_note').eq('id', 1).single(); state.ordSt = data || {}; } catch { state.ordSt = {}; } }
         const build = (cols) => {
           let q = sb.from('orders')
-            .select(`id, code, status, note, source, ${withPay ? 'payment_method, ' : ''}created_at, confirmed_at, order_items(${cols})`)
+            .select(`id, code, status, note, source, ${withPay ? 'payment_method, ' : ''}${withPromo ? 'promo_code, discount_amount, free_shipping, ' : ''}created_at, confirmed_at, order_items(${cols})`)
             .order('created_at', { ascending: false }).limit(60);
           if (ordFilter.v !== 'semua') q = q.eq('status', ordFilter.v);
           return q;
         };
         let res = await withCost(build);
+        // Kolom promo belum ada (migrasi 2026-12-23_promo.sql belum dijalankan): muat tanpa kolom itu
+        if (res.error && /promo_code|discount_amount|free_shipping/i.test(res.error.message || '')) { withPromo = false; res = await withCost(build); }
         // Kolom payment_method belum ada (migrasi belum dijalankan): muat tanpa kolom itu
         if (res.error && /payment_method/i.test(res.error.message || '')) { withPay = false; res = await withCost(build); }
         const { data, error, noCost } = res;
@@ -1409,12 +1448,14 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         if (error) { view.innerHTML = `<p class="adm-err">${esc(errMsg(error))}</p>`; return; }
         const rows = data ?? [];
         const oldRep = keepReport ? $('#repBody')?.innerHTML : null, oldNote = keepReport ? $('#repNote')?.innerHTML : null;
-        const total = (o) => (o.order_items || []).reduce((a, i) => a + i.price * i.qty, 0);
+        const sub = (o) => (o.order_items || []).reduce((a, i) => a + i.price * i.qty, 0);
+        const total = (o) => sub(o) - Math.max(0, Number(o.discount_amount) || 0);
+        const st = state.ordSt || {};
         const tgl = (t) => new Date(t).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
         // Untung pesanan = (harga jual - modal) x jumlah, hanya untuk barang yang modalnya tercatat
         const profit = (o) => {
           const it = o.order_items || [], ok = it.filter((i) => i.cost_price != null);
-          return { has: ok.length > 0, rp: ok.reduce((a, i) => a + (i.price - i.cost_price) * i.qty, 0), missing: it.length - ok.length };
+          return { has: ok.length > 0, rp: ok.reduce((a, i) => a + (i.price - i.cost_price) * i.qty, 0) - (ok.length ? Math.max(0, Number(o.discount_amount) || 0) : 0), missing: it.length - ok.length };
         };
         const bulan = Array.from({ length: 12 }, (_, k) => new Date(_now.getFullYear(), _now.getMonth() - k, 1))
           .map((d) => [`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`, d.toLocaleDateString('id-ID', { month: 'long', year: 'numeric' })]);
@@ -1424,6 +1465,32 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           selesai: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
           batal: `<button class="chip adm-danger" data-act="hapus">Hapus</button>`,
         })[o.status];
+        // Pesan WhatsApp siap kirim per status. Nomor pembeli tidak disimpan, jadi pesan dibuka lewat wa.me tanpa nomor:
+        // pilih chat pembeli (cocokkan kodenya), pesan sudah terisi. Teksnya juga disalin ke papan klip.
+        const waItems = (o) => ({
+          menunggu: [['stok', 'Stok ready'], ['tanya', 'Tanya kelanjutan']],
+          dikonfirmasi: [...(o.payment_method === 'transfer' ? [['bayar', 'Minta bukti transfer']] : []), ['kirim', 'Barang dikirim']],
+          selesai: [['testi', 'Minta testimoni']],
+        })[o.status] || [];
+        const waText = (o, kind) => {
+          const nama = String(o.note || '').split('\n')[0].trim();
+          const hai = `Halo kak${nama ? ' ' + nama : ''}`, toko = st.store_name || 'kami', kode = `*${o.code}*`;
+          const rinci = (o.order_items || []).map((i, n) => `${n + 1}. ${i.product_name} (${i.color}/${i.size}) ${i.qty} pcs`).join('\n');
+          const dsc = Math.max(0, Number(o.discount_amount) || 0);
+          const hitung = `${dsc ? `Subtotal: ${rp(sub(o))}\nPromo${o.promo_code ? ' ' + o.promo_code : ''}: −${rp(dsc)}\n` : ''}Total barang: ${rp(total(o))}${o.free_shipping ? '\nGratis ongkir 🎉' : ''}`;
+          const banks = (Array.isArray(st.bank_accounts) ? st.bank_accounts : []).filter((b) => b && b.bank && b.number);
+          const rek = banks.map((b) => `${b.bank} ${b.number}${b.holder ? ' a.n. ' + b.holder : ''}`).join('\n');
+          if (kind === 'stok') return `${hai}, terima kasih sudah pesan di ${toko} 🙏\n\nPesanan ${kode} sudah kami cek, stok ready ya kak:\n${rinci}\n\n${hitung}\n${o.free_shipping ? '' : 'Ongkir kami hitung setelah alamat dicek.\n'}\n${o.payment_method === 'transfer' && rek ? `Pembayaran lewat transfer ke:\n${rek}\n` : o.payment_method === 'cod' ? 'Pembayaran COD (bayar di tempat).\n' : ''}\nMohon konfirmasinya ya kak, nanti langsung kami proses.`;
+          if (kind === 'tanya') return `${hai}, kami dari ${toko}. Pesanan ${kode} masih menunggu konfirmasi dari kakak. Apakah masih ingin dilanjutkan? Kalau ada yang mau ditanyakan (ukuran, warna, ongkir), kabari kami ya 🙏`;
+          if (kind === 'bayar') return `${hai}, pesanan ${kode} sudah kami konfirmasi ✅\n\n${hitung}\n${o.free_shipping ? '' : '(belum termasuk ongkir)\n'}\nSilakan transfer ke:\n${rek || '(isi rekening di Pengaturan)'}\n\nSetelah transfer, mohon kirim bukti transfernya di chat ini ya kak. Terima kasih 🙏`;
+          if (kind === 'kirim') {
+            const resi = prompt('Kurir dan nomor resi, mis. JNE 1234567890 (kosongkan kalau belum ada):');
+            if (resi === null) return null;
+            return `${hai}, pesanan ${kode} sudah kami kirim 📦\n${resi.trim() ? `Kurir / resi: ${resi.trim()}\n` : ''}\nMohon ditunggu ya kak, kabari kami kalau barangnya sudah sampai. Terima kasih sudah belanja di ${toko} 🙏`;
+          }
+          if (kind === 'testi') return `${hai}, pesanan ${kode} sudah sampai dengan baik ya? Terima kasih sudah belanja di ${toko} 🙏\n\nKalau berkenan, boleh kirim foto atau testimoni singkat tentang barangnya, sangat membantu kami. Ditunggu belanja berikutnya ya kak!`;
+          return null;
+        };
         view.innerHTML = `
           <div class="adm-top"><div><h2>Pesanan</h2><p class="adm-desc">Pantau pesanan masuk dan laporan untung bulanan.</p></div><button class="chip" id="ordRefresh">Muat ulang</button></div>
           <section class="adm-card ord-report" aria-label="Laporan untung">
@@ -1438,18 +1505,32 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           <p class="adm-sub ord-help">Pesanan masuk saat pembeli menekan tombol kirim ke WhatsApp. Cocokkan kodenya dengan chat pembeli. Stok baru berkurang setelah Anda menekan “Konfirmasi”.</p>
           <div class="adm-list ord-list">${rows.length ? rows.map((o) => `
             <div class="adm-card ord ord-s-${o.status}" data-id="${o.id}">
-              <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span>${o.payment_method ? `<span class="ord-pay ord-pay-${o.payment_method}">${o.payment_method === 'cod' ? 'COD' : 'Transfer'}</span>` : ''}</div>
+              <div class="ord-head"><strong>${esc(o.code)}</strong><span class="ord-st ord-${o.status}">${ORD_STATUS[o.status]}</span><span class="adm-sub">${esc(tgl(o.created_at))} · ${o.source === 'keranjang' ? 'keranjang' : 'satu produk'}</span>${o.status === 'menunggu' && Date.now() - new Date(o.created_at).getTime() > 2 * 3600e3 ? `<span class="ord-late" title="Belum dikonfirmasi, saatnya follow-up">Menunggu ${esc(ago(o.created_at).replace(' lalu', ''))}</span>` : ''}${o.payment_method ? `<span class="ord-pay ord-pay-${o.payment_method}">${o.payment_method === 'cod' ? 'COD' : 'Transfer'}</span>` : ''}</div>
               <ul class="ord-items">${(o.order_items || []).map((i) => `<li><span>${i.qty}× ${esc(i.product_name)} <span class="adm-sub">${esc(i.color)} / ${esc(i.size)}</span></span><span>Rp${new Intl.NumberFormat('id-ID').format(i.price * i.qty)}</span></li>`).join('')}</ul>
+              ${Number(o.discount_amount) > 0 ? `<div class="ord-total ord-disc"><span>Promo ${esc(o.promo_code || '')}</span><strong>−${rp(Number(o.discount_amount))}</strong></div>` : ''}
+              ${o.promo_code && !(Number(o.discount_amount) > 0) && !o.free_shipping ? `<p class="ord-note ord-warn">Pembeli memakai kode <b>${esc(o.promo_code)}</b>, tapi ditolak sistem (kadaluarsa, kuota habis, atau belanja kurang dari minimum). Tidak ada potongan di pesanan ini.</p>` : ''}
+              ${o.free_shipping ? `<div class="ord-total ord-disc"><span>Ongkir</span><strong>Gratis</strong></div>` : ''}
               <div class="ord-total"><span>Total</span><strong>Rp${new Intl.NumberFormat('id-ID').format(total(o))}</strong></div>
               ${(() => { const u = profit(o); return u.has && o.status !== 'batal' ? `<div class="ord-total ord-profit"><span>Untung${u.missing ? ` <span class="adm-sub">(${u.missing} barang tanpa modal tidak dihitung)</span>` : ''}</span><strong class="${u.rp < 0 ? 'adm-bad' : 'adm-good'}">${rpS(u.rp)}</strong></div>` : ''; })()}
               ${o.note ? `<p class="ord-note"><span class="adm-sub">Pengiriman:</span> ${esc(o.note)}</p>` : ''}
               <div class="adm-acts">${btns(o)}</div>
+              ${waItems(o).length ? `<div class="adm-acts ord-wa"><span class="adm-sub">Pesan WhatsApp:</span>${waItems(o).map(([k, t]) => `<button class="chip chip-wa" data-wa="${k}">${t}</button>`).join('')}</div>` : ''}
             </div>`).join('') : '<p class="empty">Belum ada pesanan di sini.</p>'}</div>`;
         $('#ordRefresh').onclick = () => { renderOrders(); refreshOrderBadge(); };
         $('#repMonth').onchange = (e) => { ordMonth.v = e.target.value; loadReport(); };
         if (oldRep != null) { $('#repBody').innerHTML = oldRep; $('#repNote').innerHTML = oldNote ?? ''; } else loadReport();
         $('#ordFilter').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b && b.getAttribute('aria-pressed') !== 'true') { ordFilter.v = b.dataset.f; $$('#ordFilter .chip').forEach((c) => c.setAttribute('aria-pressed', c === b)); renderOrders({ keepReport: true }); } };
         $('.adm-list').onclick = async (e) => {
+          const w = e.target.closest('[data-wa]');
+          if (w) {
+            const o = rows.find((r) => r.id === w.closest('.ord').dataset.id);
+            const text = o && waText(o, w.dataset.wa);
+            if (!text) return;
+            try { await navigator.clipboard.writeText(text); } catch {}
+            window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
+            toast('WhatsApp dibuka, pilih chat pembeli (cocokkan kode ' + o.code + '). Pesan juga sudah disalin.');
+            return;
+          }
           const b = e.target.closest('[data-act]');
           if (!b) return;
           const id = b.closest('.ord').dataset.id, act = b.dataset.act;
@@ -1487,6 +1568,107 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         };
       }
 
+      // ---------------------------------------------------------------- promo
+      // Kode promo: persen, potongan rupiah, atau gratis ongkir. Pembeli memasukkan kodenya di keranjang;
+      // potongan dihitung ulang di database saat pesanan dicatat (fungsi create_order).
+      const promoForm = { edit: null };
+      async function renderPromos() {
+        const view = $('#view');
+        if (!view.querySelector('.promo-wrap')) view.innerHTML = skel(3);
+        const { data, error } = await sb.from('promos').select('*').order('created_at', { ascending: false }).limit(100);
+        if (state.tab !== 'promo') return;
+        if (error) {
+          view.innerHTML = `<p class="adm-err">${/promos|schema cache|does not exist/i.test(error.message || '') ? 'Fitur promo belum aktif di database. Jalankan supabase/migrations/2026-12-23_promo.sql di Supabase &gt; SQL Editor, lalu muat ulang halaman ini.' : esc(errMsg(error))}</p>`;
+          return;
+        }
+        const rows = data ?? [];
+        const now = Date.now();
+        const stat = (p) => !p.is_active ? ['Nonaktif', 'off']
+          : p.ends_at && new Date(p.ends_at).getTime() < now ? ['Berakhir', 'off']
+          : p.starts_at && new Date(p.starts_at).getTime() > now ? ['Belum mulai', 'wait']
+          : p.usage_limit && p.used_count >= p.usage_limit ? ['Kuota habis', 'off'] : ['Aktif', 'on'];
+        const desc = (p) => (p.kind === 'persen' ? `Diskon ${p.value}%${p.max_discount ? ` (maks. ${rp(p.max_discount)})` : ''}` : p.kind === 'nominal' ? `Potongan ${rp(p.value)}` : 'Gratis ongkir')
+          + (p.min_subtotal ? ` · min. belanja ${rp(p.min_subtotal)}` : '');
+        const tg = (t) => new Date(t).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+        const ymd = (t) => { if (!t) return ''; const d = new Date(t); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+        const e = promoForm.edit ? rows.find((r) => r.code === promoForm.edit) : null;
+        if (promoForm.edit && !e) promoForm.edit = null;
+        const v = e || { code: '', kind: 'persen', value: '', min_subtotal: '', max_discount: '', starts_at: null, ends_at: null, usage_limit: '', is_active: true, note: '' };
+        view.innerHTML = `<div class="promo-wrap">
+          <div class="adm-top"><div><h2>Promo</h2><p class="adm-desc">Kode promo untuk pembeli. Gratis ongkir otomatis diatur di Pengaturan &gt; Pembayaran.</p></div><button class="chip" id="prRefresh">Muat ulang</button></div>
+          <form id="prf" class="adm-form adm-card" novalidate>
+            <strong>${e ? `Ubah kode ${esc(e.code)}` : 'Kode promo baru'}</strong>
+            <div class="adm-grid">
+              <label>Kode (huruf/angka, 3–20)<input name="code" value="${esc(v.code)}" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" ${e ? 'readonly' : ''} placeholder="HEMAT10" required></label>
+              <label>Jenis<select name="kind">
+                <option value="persen" ${v.kind === 'persen' ? 'selected' : ''}>Diskon persen (%)</option>
+                <option value="nominal" ${v.kind === 'nominal' ? 'selected' : ''}>Potongan rupiah (Rp)</option>
+                <option value="ongkir" ${v.kind === 'ongkir' ? 'selected' : ''}>Gratis ongkir</option></select></label>
+              <label id="pr-val">Nilai (% atau Rp)<input name="value" type="number" min="0" step="1" inputmode="numeric" value="${esc(String(v.value ?? ''))}" placeholder="10"></label>
+              <label>Minimal belanja (Rp)<input name="min_subtotal" type="number" min="0" step="1000" inputmode="numeric" value="${esc(String(v.min_subtotal || ''))}" placeholder="Opsional"></label>
+              <label id="pr-max">Maks. potongan (Rp)<input name="max_discount" type="number" min="0" step="1000" inputmode="numeric" value="${esc(String(v.max_discount ?? ''))}" placeholder="Opsional, untuk diskon persen"></label>
+              <label>Kuota pemakaian<input name="usage_limit" type="number" min="1" step="1" inputmode="numeric" value="${esc(String(v.usage_limit ?? ''))}" placeholder="Kosong = tanpa batas"></label>
+              <label>Mulai berlaku<input name="starts" type="date" value="${esc(ymd(v.starts_at))}"></label>
+              <label>Berakhir (sampai akhir hari itu)<input name="ends" type="date" value="${esc(ymd(v.ends_at))}"></label>
+            </div>
+            <label>Catatan internal<input name="note" value="${esc(v.note || '')}" maxlength="120" placeholder="Opsional, hanya terlihat admin"></label>
+            <div class="adm-checks"><label><input type="checkbox" name="is_active" ${v.is_active ? 'checked' : ''}> Aktif</label></div>
+            <div class="adm-acts"><button class="btn" type="submit" id="prSave">${e ? 'Simpan perubahan' : 'Buat kode'}</button>${e ? '<button type="button" class="chip" id="prCancel">Batal</button>' : ''}</div>
+            <p class="adm-sub">Potongan dihitung dari subtotal setelah diskon produk. Kuota bertambah tiap pesanan masuk (termasuk yang nanti dibatalkan).</p>
+          </form>
+          <div class="adm-list">${rows.length ? rows.map((p) => { const [t, c] = stat(p); return `
+            <div class="adm-card promo-row-card" data-code="${esc(p.code)}">
+              <div class="ord-head"><strong>${esc(p.code)}</strong><span class="ord-st promo-${c}">${t}</span><span class="adm-sub">${esc(desc(p))}</span></div>
+              <p class="adm-sub">Dipakai ${p.used_count}${p.usage_limit ? ' dari ' + p.usage_limit : ''}×${p.starts_at ? ` · mulai ${esc(tg(p.starts_at))}` : ''}${p.ends_at ? ` · sampai ${esc(tg(p.ends_at))}` : ''}${p.note ? ` · ${esc(p.note)}` : ''}</p>
+              <div class="adm-acts"><button class="chip" data-pa="edit">Ubah</button><button class="chip" data-pa="toggle">${p.is_active ? 'Nonaktifkan' : 'Aktifkan'}</button><button class="chip adm-danger" data-pa="del">Hapus</button></div>
+            </div>`; }).join('') : '<p class="empty">Belum ada kode promo.</p>'}</div></div>`;
+        const form = $('#prf');
+        const sync = () => {
+          const k = form.elements.kind.value;
+          $('#pr-val').hidden = k === 'ongkir'; $('#pr-max').hidden = k !== 'persen';
+          form.elements.value.placeholder = k === 'persen' ? '10' : '25000';
+        };
+        form.elements.kind.onchange = sync; sync();
+        $('#prRefresh').onclick = () => renderPromos();
+        if ($('#prCancel')) $('#prCancel').onclick = () => { promoForm.edit = null; renderPromos(); };
+        form.onsubmit = async (ev) => {
+          ev.preventDefault();
+          const f = form.elements, kind = f.kind.value;
+          const code = f.code.value.trim().toUpperCase();
+          const num = (el) => (el.value.trim() === '' ? null : Number(el.value));
+          const value = kind === 'ongkir' ? 0 : num(f.value), minS = num(f.min_subtotal) ?? 0, maxD = kind === 'persen' ? num(f.max_discount) : null, lim = num(f.usage_limit);
+          if (!/^[A-Z0-9]{3,20}$/.test(code)) return toast('Kode hanya huruf dan angka, 3–20 karakter.', true);
+          if (kind !== 'ongkir' && !(Number.isInteger(value) && value > 0)) return toast('Isi nilai promo (angka bulat lebih dari 0).', true);
+          if (kind === 'persen' && value > 100) return toast('Diskon persen maksimal 100.', true);
+          for (const [n, label] of [[minS, 'Minimal belanja'], [maxD, 'Maks. potongan']]) if (n !== null && !(Number.isInteger(n) && n >= 0)) return toast(`${label} harus angka bulat.`, true);
+          if (lim !== null && !(Number.isInteger(lim) && lim > 0)) return toast('Kuota harus angka bulat lebih dari 0.', true);
+          const starts = f.starts.value ? new Date(f.starts.value + 'T00:00:00') : null;
+          const ends = f.ends.value ? new Date(f.ends.value + 'T23:59:59') : null;
+          if (starts && ends && ends < starts) return toast('Tanggal berakhir harus setelah tanggal mulai.', true);
+          const row = { kind, value: value ?? 0, min_subtotal: minS, max_discount: maxD, usage_limit: lim, starts_at: starts ? starts.toISOString() : null, ends_at: ends ? ends.toISOString() : null,
+                        is_active: f.is_active.checked, note: f.note.value.trim() || null };
+          const btn = $('#prSave'); btn.disabled = true;
+          const { error: er } = e ? await sb.from('promos').update(row).eq('code', e.code) : await sb.from('promos').insert({ code, ...row });
+          btn.disabled = false;
+          if (er) return toast(er.code === '23505' ? `Kode ${code} sudah ada.` : errMsg(er), true);
+          toast(e ? 'Kode promo diperbarui' : 'Kode promo dibuat');
+          promoForm.edit = null; renderPromos();
+        };
+        view.querySelector('.adm-list').onclick = async (ev) => {
+          const b = ev.target.closest('[data-pa]');
+          if (!b) return;
+          const code = b.closest('[data-code]').dataset.code, p = rows.find((r) => r.code === code), act = b.dataset.pa;
+          if (!p) return;
+          if (act === 'edit') { promoForm.edit = code; renderPromos().then(() => $('#prf')?.scrollIntoView({ behavior: 'smooth', block: 'start' })); return; }
+          if (act === 'del' && !confirm(`Hapus kode ${code}? Pesanan lama tetap menyimpan kodenya.`)) return;
+          b.disabled = true;
+          const { error: er } = act === 'del' ? await sb.from('promos').delete().eq('code', code) : await sb.from('promos').update({ is_active: !p.is_active }).eq('code', code);
+          if (er) { toast(errMsg(er), true); b.disabled = false; return; }
+          if (promoForm.edit === code) promoForm.edit = null;
+          renderPromos();
+        };
+      }
+
       // ---------------------------------------------------------------- ringkasan (dashboard)
       // Satu layar: omzet & untung hari ini, pesanan menunggu, stok habis/menipis, produk terlaris.
       // Tanpa migrasi baru: datanya dari orders, order_items, dan stok varian yang sudah dimuat.
@@ -1505,9 +1687,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const LIMIT = 1000;
         const [done, wait] = await Promise.all([
           // Satu kueri untuk "hari ini" dan "terlaris": semua pesanan terkonfirmasi sejak awal periode
-          withCost((cols) => sb.from('orders').select(`id, confirmed_at, order_items(${cols})`)
+          withDisc((d) => withCost((cols) => sb.from('orders').select(`id, confirmed_at${d}, order_items(${cols})`)
             .in('status', ['dikonfirmasi', 'selesai']).gte('confirmed_at', since.toISOString())
-            .order('confirmed_at', { ascending: false }).limit(LIMIT)),
+            .order('confirmed_at', { ascending: false }).limit(LIMIT))),
           // Yang paling lama menunggu ditampilkan lebih dulu
           sb.from('orders').select('id, code, created_at, order_items(price, qty)', { count: 'exact' })
             .eq('status', 'menunggu').order('created_at', { ascending: true }).limit(5),
@@ -1520,7 +1702,12 @@ Astro.response.headers.set('Cache-Control', 'no-store');
         const top = new Map();
         for (const o of rows) {
           const hariIni = new Date(o.confirmed_at).getTime() >= start.getTime();
-          if (hariIni) nHari++;
+          if (hariIni) {
+            nHari++;
+            // Potongan promo mengurangi omzet; untung dikurangi hanya untuk pesanan yang punya barang bermodal (sama seperti Laporan untung)
+            const dsc = Math.max(0, Number(o.discount_amount) || 0);
+            if (dsc) { omzet -= dsc; if ((o.order_items ?? []).some((i) => i.cost_price != null)) { untung -= dsc; omzetOk -= dsc; } }
+          }
           for (const i of o.order_items ?? []) {
             const t = top.get(i.product_name) || { name: i.product_name, qty: 0, rp: 0 };
             t.qty += i.qty; t.rp += i.price * i.qty; top.set(i.product_name, t);
@@ -1926,6 +2113,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
                   <button type="button" class="chip set-add" id="bankAdd">+ Tambah rekening</button>
                 </div>
                 
+                ${'free_shipping_min' in s ? `<div class="set-row"><div class="set-k"><label for="sFs">Gratis ongkir mulai belanja (Rp)</label><p>Pembeli yang belanja sebesar ini atau lebih otomatis tertulis gratis ongkir di pesanan. Kosongkan atau 0 untuk menonaktifkan. Dihitung dari subtotal sebelum kode promo.</p></div><div class="set-v"><input id="sFs" name="free_shipping_min" type="number" min="0" step="1000" inputmode="numeric" value="${esc(String(s.free_shipping_min || ''))}" placeholder="Mis. 300000"></div></div>` : '<p class="adm-sub">Untuk gratis ongkir otomatis, jalankan supabase/migrations/2026-12-23_promo.sql di Supabase &gt; SQL Editor, lalu muat ulang halaman ini.</p>'}
                 <div class="set-row"><div class="set-k"><label for="sNote">Catatan pembayaran</label><p>Opsional, ikut di pesan WhatsApp.</p></div><div class="set-v"><textarea id="sNote" name="payment_note" rows="3" maxlength="300" placeholder="Mis. Transfer maksimal 1x24 jam setelah dikonfirmasi.">${esc(s.payment_note || '')}</textarea></div></div>
               </section>
 
@@ -2045,6 +2233,9 @@ Astro.response.headers.set('Cache-Control', 'no-store');
           let ig = String(f.get('instagram_url') || '').trim();
           if (ig && !/^https?:\/\//i.test(ig)) ig = 'https://' + ig.replace(/^\/+/, '');
           const acc = safeAccent(f.get('accent_color'));
+          const fsRaw = String(f.get('free_shipping_min') ?? '').trim();
+          const fsMin = fsRaw === '' ? null : Number(fsRaw);
+          if (fsMin !== null && (!Number.isInteger(fsMin) || fsMin < 0 || fsMin > 100000000)) { $('#sFs')?.focus(); return toast('Batas gratis ongkir harus angka bulat, mis. 300000.', true); }
           const btn = $('#setSave'); btn.disabled = true; btn.textContent = 'Menyimpan…';
           const adsVal = {};
           for (const [k, label, , re] of ADS) {
@@ -2061,6 +2252,7 @@ Astro.response.headers.set('Cache-Control', 'no-store');
             ...('accent_color' in s ? { accent_color: acc === DEFAULT_ACCENT ? null : acc } : {}),
             cod_enabled: !!f.get('cod_enabled'), transfer_enabled: !!f.get('transfer_enabled'),
             bank_accounts: banks, payment_note: (f.get('payment_note') || '').trim() || null,
+            ...('free_shipping_min' in s ? { free_shipping_min: fsMin || null } : {}),
             ...('hero_slides' in s ? { hero_slides: hero.length ? hero : hero0.slice(0, 1), hero_interval: +f.get('hero_interval') || 5 } : {}),
           }).eq('id', 1);
           btn.disabled = false; btn.textContent = 'Simpan perubahan';
@@ -2231,6 +2423,16 @@ Astro.response.headers.set('Cache-Control', 'no-store');
   .ord-report .adm-sub { margin: 0; }
   .ord-rep-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
   .ord-pay { font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #eceae3; }
+  .promo-on { background: #d6efdf; color: #12613a; }
+  .promo-off { background: #eceae3; color: #5a5f6d; }
+  .promo-wait { background: #fde9c8; color: #8a4b00; }
+  .promo-wrap .adm-list { margin-top: 14px; }
+  .promo-wrap [hidden] { display: none !important; }
+  .ord-late { font-size: .72rem; font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fde2e0; color: #a3261c; }
+  .ord-wa { align-items: center; padding-top: 4px; }
+  .ord-wa .adm-sub { margin-right: 2px; }
+  .ord-disc strong { color: #1f7a4d; }
+  .ord-warn { background: #fdecea !important; color: #8f1d14; }
   .ord-pay-cod { background: #fde9c8; color: #8a4b00; }
   .ord-pay-transfer { background: #d9e7ff; color: #1f3f8f; }
   .bank-row { display: grid; gap: 6px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: #fff; }

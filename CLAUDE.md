@@ -40,9 +40,10 @@ src/pages/katalog.astro       daftar produk: filter kategori & ukuran, cari, uru
 src/pages/produk/[slug].astro detail produk, galeri, pilih warna/ukuran, WhatsApp, "Share"
 src/pages/keranjang.astro     keranjang, alamat, metode bayar, kirim pesan WhatsApp
 src/pages/keranjang-data.ts   GET harga/stok/foto terbaru untuk isi keranjang
-src/pages/pesan.ts            POST: catat pesanan (RPC create_order)
+src/pages/pesan.ts            POST: catat pesanan (RPC create_order, termasuk kode promo)
+src/pages/promo.ts            GET: periksa kode promo untuk keranjang (RPC check_promo; hanya tampilan)
 src/pages/kunjungan.ts        POST: catat tayangan halaman (RPC log_visit) untuk tab Pengunjung
-src/pages/admin.astro         seluruh panel admin (satu file besar, skrip sisi klien); tab: Ringkasan (halaman awal), Pesanan, Pengunjung, Produk, Stok, Kategori, Pengaturan
+src/pages/admin.astro         seluruh panel admin (satu file besar, skrip sisi klien); tab: Ringkasan (halaman awal), Pesanan, Promo, Pengunjung, Produk, Stok, Kategori, Pengaturan
 src/pages/api/purge.ts        POST (admin): bersihkan cache halaman publik + cache pengaturan
 src/pages/status.ts           diagnosis sementara (/status); README menyarankan dihapus kalau situs sudah stabil
 src/pages/{sitemap.xml,robots.txt,manifest.webmanifest}.ts
@@ -68,6 +69,12 @@ docs/                         PRD dan rancangan arsitektur
 - Stok **berkurang saat admin menekan "Konfirmasi"** (`set_order_status`), bukan saat pesanan masuk. Dibatalkan setelah konfirmasi = stok kembali. Ubah stok manual lewat `adjust_stock` (selisih atomik), bukan angka mutlak.
 - **Angka omzet/untung di admin satu definisi**: hanya pesanan `dikonfirmasi`/`selesai`, dihitung per `confirmed_at`, untung memakai `order_items.cost_price` (barang tanpa modal tidak dihitung). Dipakai bersama oleh "Laporan untung" (`loadReport`) dan tab Ringkasan (`renderDash`); kalau salah satu diubah, samakan yang lain. Batas "menipis" juga satu: konstanta `LOW` (dipakai tab Stok, kartu produk, dan Ringkasan).
 - Rupiah selalu **integer** tanpa desimal. Diskon: `afterDisc()` di `src/lib/format.ts` harus tetap sama dengan rumus di trigger `apply_discount` (migrasi `2026-12-11_discount.sql`), yang menerapkan diskon pada harga di `order_items`.
+
+### Promo dan pengingat
+- Kode promo di tabel `promos` (hanya admin). Potongan dihitung `promo_eval()` di database, dipakai bersama `check_promo` (keranjang) dan `create_order` (pesanan), jadi angka di keranjang dan di pesanan sama. Browser hanya mengirim kode; `orders.discount_amount`/`promo_code`/`free_shipping` diisi server. Omzet/untung di admin (`loadReport`, `renderDash`) dan nota mengurangi `discount_amount`.
+- `create_order` versi terbaru (6 parameter) juga mengisi `cost_price`; versi di `2026-12-12_payment.sql` tidak, jadi jangan dipakai sebagai acuan.
+- Gratis ongkir otomatis: `store_settings.free_shipping_min`, dibandingkan dengan subtotal sebelum promo.
+- Pengingat keranjang: skrip di `Base.astro`, hanya localStorage (`tk-cart-ts`, `tk-cart-sent`), tanpa server.
 
 ### Log pengunjung
 - Skrip di akhir `Base.astro` mengirim satu catatan per halaman tampil ke `/kunjungan`. Tidak menyimpan IP; lokasi dari `request.cf`. Perangkat yang pernah login admin (`tk-no-visit`) dilewati. Data 90 hari di tabel `visits` (hanya admin yang bisa membaca).

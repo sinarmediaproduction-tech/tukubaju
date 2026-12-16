@@ -62,6 +62,10 @@ TukuBaju memungkinkan pembeli menjelajahi koleksi baju, memilih warna dan ukuran
 | B-12 | Situs bisa dipasang (PWA), punya halaman offline, dan navigasi cepat tanpa muat ulang total | Ada |
 | B-13 | Pratinjau link (Open Graph) per produk, sitemap, robots, canonical | Ada |
 | B-14 | Footer menampilkan nama toko dan alamat toko, tautan Instagram, dan tombol "Pasang aplikasi" | Ada (footer disembunyikan di layar < 720px) |
+| B-18 | Stok tinggal ≤5 ditandai di halaman produk; varian/produk habis menampilkan tombol "Kabari saya" ke WhatsApp toko | Ada |
+| B-19 | Panduan ukuran per produk (tabel, diisi admin) | Ada |
+| B-20 | Kode promo (persen, rupiah, gratis ongkir) dan gratis ongkir otomatis di atas batas belanja; potongan dihitung ulang di database | Ada |
+| B-21 | Pita pengingat keranjang untuk pembeli yang kembali dengan barang belum dipesan (>20 menit) | Ada |
 | B-15 | Ongkir otomatis berdasarkan kecamatan/kode pos | Rencana |
 | B-16 | Bayar online (Midtrans) di checkout | Rencana |
 | B-17 | Pelacakan paket/resi untuk pembeli | Rencana |
@@ -87,6 +91,9 @@ Login lewat Supabase Auth; hanya akun yang terdaftar di tabel `admins` yang dapa
 | A-13 | Optimasi foto lama (kecilkan, WebP, thumbnail) dari browser admin | Ada |
 | A-14 | Perubahan di admin langsung membersihkan cache halaman publik | Ada |
 | A-17 | **Ringkasan** (halaman awal admin): omzet dan untung hari ini, pesanan menunggu (5 terlama), varian stok habis/menipis, produk terlaris 7/30/90 hari; tanpa migrasi | Ada |
+| A-18 | Tab Pesanan: tombol pesan WhatsApp siap kirim per status (stok ready, tanya kelanjutan, minta bukti transfer, barang dikirim, minta testimoni); penanda pesanan menunggu >2 jam | Ada |
+| A-19 | Tab **Promo**: buat/ubah/nonaktifkan/hapus kode promo (jenis, minimal belanja, maks. potongan, kuota, masa berlaku); batas gratis ongkir di Pengaturan > Pembayaran | Ada |
+| A-20 | Isian panduan ukuran di editor produk | Ada |
 | A-15 | Status pembayaran, ongkir, dan resi di tab Pesanan; tombol "Buat resi" | Rencana |
 | A-16 | Pengaturan asal pengiriman, kurir aktif, dan Midtrans | Rencana |
 

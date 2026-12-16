@@ -30,11 +30,14 @@ export const POST: APIRoute = async ({ request, url }) => {
     p_source: body.source === 'keranjang' ? 'keranjang' : 'produk',
   };
   const payment = body.payment === 'cod' || body.payment === 'transfer' ? body.payment : null;
-  let { error } = await supabase.rpc('create_order', { ...args, p_payment: payment });
+  // Kode promo hanya dikirim sebagai permintaan: potongan dihitung ulang di database dari harga sebenarnya
+  const promo = typeof body.promo === 'string' && /^[A-Za-z0-9]{3,20}$/.test(body.promo) ? body.promo.toUpperCase() : null;
+  const fn = (e: any) => /p_payment|p_promo|schema cache|Could not find the function/i.test(e?.message ?? '');
+  let { error } = await supabase.rpc('create_order', { ...args, p_payment: payment, ...(promo ? { p_promo: promo } : {}) });
+  // Migrasi promo belum dijalankan (fungsi 6 parameter belum ada): pakai versi 5 parameter (tanpa promo)
+  if (error && fn(error)) ({ error } = await supabase.rpc('create_order', { ...args, p_payment: payment }));
   // Migrasi pembayaran belum dijalankan (fungsi 5 parameter belum ada): catat tanpa metode pembayaran
-  if (error && payment && /p_payment|schema cache|Could not find the function/i.test(error.message ?? '')) {
-    ({ error } = await supabase.rpc('create_order', args));
-  }
+  if (error && fn(error)) ({ error } = await supabase.rpc('create_order', args));
   if (error) return reply(503, { error: 'gagal' });
 
   // Meta Conversion API: event Lead dari server (event_id = kode pesanan, sama dengan eventID di browser

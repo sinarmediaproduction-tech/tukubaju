@@ -64,6 +64,7 @@ export type Settings = {
   transfer_enabled: boolean;
   bank_accounts: BankAccount[];
   payment_note: string | null;
+  free_shipping_min: number | null;
   hero_slides: HeroSlide[];
   hero_interval: number;
   meta_pixel_id: string | null;
@@ -170,6 +171,8 @@ async function loadSettings(ver: string | null): Promise<Settings> {
       transfer_enabled: data.transfer_enabled ?? false,
       bank_accounts: cleanBanks(data.bank_accounts),
       payment_note: data.payment_note ?? null,
+      // null = nonaktif (juga kalau migrasi 2026-12-23_promo.sql belum dijalankan)
+      free_shipping_min: Number.isInteger(data.free_shipping_min) && data.free_shipping_min > 0 ? data.free_shipping_min : null,
       // Kolom teks beranda bisa belum ada kalau migrasi 2026-12-13_hero_slides.sql belum dijalankan
       hero_slides: cleanHero(data.hero_slides),
       hero_interval: Math.min(15, Math.max(3, Number(data.hero_interval) || 5)),
@@ -195,6 +198,7 @@ async function loadSettings(ver: string | null): Promise<Settings> {
     transfer_enabled: false,
     bank_accounts: [],
     payment_note: null,
+    free_shipping_min: null,
     hero_slides: DEFAULT_HERO_SLIDES,
     hero_interval: 5,
     meta_pixel_id: null,

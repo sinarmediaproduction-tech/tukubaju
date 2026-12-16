@@ -107,3 +107,9 @@ body:not(.adm) img {
   -webkit-user-drag: none; user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
+
+/* Pengingat keranjang (pita di atas halaman) */
+body:not(.adm) .ab { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 10px var(--gutter) 0; padding: 4px 4px 4px 14px; background: var(--tag); color: var(--ink); border-radius: 12px; font-size: .9rem; }
+body:not(.adm) .ab span { flex: 1 1 auto; min-width: 0; }
+body:not(.adm) .ab a { font-weight: 700; color: inherit; text-decoration: underline; padding: 12px 4px; }
+body:not(.adm) .ab button { min-width: 44px; min-height: 44px; border: 0; background: transparent; color: inherit; font-size: 1.4rem; line-height: 1; cursor: pointer; }

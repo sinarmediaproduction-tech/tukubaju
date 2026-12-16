@@ -14,7 +14,7 @@ const pay = {
 Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 ---
 <Base title="Keranjang" noindex>
-  <div class="wrap cart" id="cart" data-wa={s.whatsapp_number} data-pay={JSON.stringify(pay)}>
+  <div class="wrap cart" id="cart" data-wa={s.whatsapp_number} data-pay={JSON.stringify(pay)} data-fs={s.free_shipping_min ?? 0}>
     <div class="head">
       <h1>Keranjang <span class="count" id="count"></span></h1>
       <button type="button" class="linkbtn" id="clearBtn" hidden>Kosongkan</button>
@@ -40,7 +40,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
       </div>
       <aside class="summary" id="summary" aria-label="Ringkasan pesanan">
         <h2 class="sum-title">Ringkasan</h2>
+        <div class="sum-row sum-sub" id="sumSubRow" hidden><span>Subtotal</span><span id="sumSub"></span></div>
+        <div class="sum-row sum-disc" id="sumPromoRow" hidden><span id="sumPromoLabel">Promo</span><span id="sumPromo"></span></div>
+        <div class="sum-row sum-disc" id="sumShipRow" hidden><span>Ongkir</span><span>Gratis</span></div>
+        <p class="fs-hint" id="fsHint" hidden></p>
         <div class="sum-row"><span id="sumLabel">Total</span><strong id="sumTotal">Rp0</strong></div>
+        <div class="promo" id="promoBox">
+          <label for="promoIn">Kode promo</label>
+          <div class="promo-row">
+            <input id="promoIn" type="text" maxlength="20" autocapitalize="characters" autocomplete="off" spellcheck="false" enterkeyhint="done" placeholder="Punya kode promo?" />
+            <button type="button" class="btn btn-ghost" id="promoBtn">Pakai</button>
+          </div>
+          <p class="promo-msg" id="promoMsg" role="status" aria-live="polite"></p>
+        </div>
         <div class="addr">
           <label for="nama">Nama penerima</label>
           <input id="nama" name="name" type="text" maxlength="50" autocomplete="name" enterkeyhint="next" placeholder="Nama lengkap" />
@@ -130,6 +142,62 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         }
         if (pay.note) info += `<p class="pay-note">${esc(pay.note)}</p>`;
         $('payInfo').innerHTML = info;
+      }
+
+      // ---- Kode promo & gratis ongkir ----
+      // Angka di sini hanya tampilan: potongan dihitung ulang di database saat pesanan dicatat (create_order).
+      const PROMO_KEY = 'tk-promo-v1';
+      const fsMin = Math.max(0, parseInt(root.dataset.fs || '0', 10) || 0);   // belanja minimal untuk gratis ongkir (0 = nonaktif)
+      let promo = null, promoCode = '', promoSeq = 0, promoSub = -1;
+      try { promoCode = (localStorage.getItem(PROMO_KEY) || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 20); } catch {}
+      const promoOff = () => (promo ? promo.discount : 0);
+      const freeShip = () => (fsMin > 0 && total >= fsMin) || !!(promo && promo.free_shipping);
+      const payable = () => Math.max(0, total - promoOff());
+      const promoSay = (t, bad) => { $('promoMsg').textContent = t || ''; $('promoMsg').classList.toggle('bad', !!bad); };
+      function drawTotals() {
+        const has = promoOff() > 0;
+        $('sumSubRow').hidden = !has; $('sumSub').textContent = fmt(total);
+        $('sumPromoRow').hidden = !has; $('sumPromo').textContent = '−' + fmt(promoOff());
+        $('sumPromoLabel').textContent = promo ? `Promo ${promo.code}` : 'Promo';
+        $('sumShipRow').hidden = !freeShip();
+        const hint = $('fsHint');
+        if (fsMin > 0 && !freeShip() && total > 0) { hint.hidden = false; hint.textContent = `Belanja ${fmt(fsMin - total)} lagi untuk gratis ongkir.`; }
+        else hint.hidden = true;
+        $('sumTotal').textContent = fmt(payable());
+        $('mbarTotal').textContent = fmt(payable());
+        $('promoBtn').textContent = promo ? 'Lepas' : 'Pakai';
+        $('promoIn').readOnly = !!promo;
+        if (promo) $('promoIn').value = promo.code;
+      }
+      async function checkPromo(code, quiet) {
+        const seq = ++promoSeq;
+        try {
+          const r = await fetch(`/promo?code=${encodeURIComponent(code)}&subtotal=${total}`, { headers: { accept: 'application/json' } });
+          const j = await r.json();
+          if (seq !== promoSeq || !root.isConnected) return;
+          if (j.ok) {
+            promo = { code: j.code, discount: j.discount || 0, free_shipping: !!j.free_shipping, label: j.label || '' };
+            promoCode = j.code;
+            try { localStorage.setItem(PROMO_KEY, promoCode); } catch {}
+            promoSay(j.free_shipping && !j.discount ? `Kode ${j.code} dipakai: gratis ongkir.` : `Kode ${j.code} dipakai: hemat ${fmt(j.discount || 0)}.`);
+          } else {
+            promo = null;
+            // Belum memenuhi minimal belanja: kode tetap diingat, otomatis berlaku saat belanja cukup
+            if (!/Belanja minimal/.test(j.message || '')) { promoCode = ''; try { localStorage.removeItem(PROMO_KEY); } catch {} }
+            promoSay(j.message || 'Kode promo tidak bisa dipakai.', true);
+          }
+        } catch {
+          if (seq !== promoSeq) return;
+          promo = null;
+          promoSay('Kode promo belum bisa diperiksa. Periksa koneksimu, lalu coba lagi.', true);
+        }
+        drawTotals(); setOrderLink();
+      }
+      function promoClear() {
+        promoSeq++; promo = null; promoCode = ''; promoSub = -1;
+        try { localStorage.removeItem(PROMO_KEY); } catch {}
+        $('promoIn').value = ''; promoSay('');
+        drawTotals(); setOrderLink();
       }
 
       const ADDR_KEY = 'tk-addr-v1', ADDR_MIN = 10;
@@ -242,9 +310,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
 
         $('count').textContent = pcs ? `· ${pcs} barang` : '';
         $('sumLabel').textContent = `Total (${pcs} barang)`;
-        $('sumTotal').textContent = fmt(total);
         $('mbarLabel').textContent = `Total (${pcs} barang)`;
-        $('mbarTotal').textContent = fmt(total);
+        // Kode promo yang tersimpan diperiksa ulang tiap subtotal berubah (minimal belanja, persen, dsb)
+        if (!promo && promoCode && !$('promoIn').value) $('promoIn').value = promoCode;
+        if (promoCode && orderable.length && total !== promoSub) { promoSub = total; checkPromo(promoCode, true); }
+        else if (promo && !orderable.length) { promo = null; }
+        drawTotals();
         drawPay();
         setOrderLink();
         // Dari "Checkout Sekarang": langsung bawa pembeli ke isian alamat dan metode pembayaran
@@ -267,7 +338,8 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
           const body = orderable.map((r, n) =>
             `${n + 1}. *${r.name}*\n   Warna: ${r.color} | Ukuran: ${r.size} | ${r.q} pcs\n   ${fmt(r.price)} x ${r.q} = ${fmt(r.price * r.q)}\n   ${location.origin}/produk/${r.slug}`).join('\n\n');
           const a = addr();
-          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\nTotal: ${fmt(total)}\n\nNama: ${nama()}\nAlamat pengiriman:\n${a}\n${payment ? `\nMetode pembayaran: ${PAY_LABEL[payment]}\n` : ''}\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
+          const promoTxt = (promoOff() > 0 ? `Subtotal: ${fmt(total)}\nKode promo ${promo.code}: −${fmt(promoOff())}\n` : promo ? `Kode promo ${promo.code} (gratis ongkir)\n` : '') + (freeShip() ? 'Gratis ongkir\n' : '');
+          const msg = `Halo kak, saya mau pesan:\n\n${body}\n\n${promoTxt}Total: ${fmt(payable())}\n\nNama: ${nama()}\nAlamat pengiriman:\n${a}\n${payment ? `\nMetode pembayaran: ${PAY_LABEL[payment]}\n` : ''}\nMohon dicek ketersediaannya dan ongkirnya ya. Terima kasih!\n\nKode pesanan: ${orderCode}`;
           btn.href = `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`;
           btn.setAttribute('aria-disabled', 'false'); btn.removeAttribute('tabindex');
         } else {
@@ -303,6 +375,15 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         setTimeout(() => { b.textContent = 'Salin'; }, 1800);
       });
 
+      on($('promoBtn'), 'click', () => {
+        if (promo) return promoClear();
+        const c = $('promoIn').value.replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        if (c.length < 3) { promoSay('Isi kode promo dulu ya.', true); return $('promoIn').focus(); }
+        if (!orderable.length) return promoSay('Pilih barang dulu ya.', true);
+        promoCode = c; promoSub = total; promoSay('Memeriksa kode…');
+        checkPromo(c, false);
+      });
+      on($('promoIn'), 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('promoBtn').click(); } });
       on($('lines'), 'click', (e) => {
         const b = e.target.closest('[data-act]');
         const li = b && b.closest('.line');
@@ -320,12 +401,12 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
         if (!cekForm()) return e.preventDefault();
         // Catat pesanan di belakang layar (stok baru berkurang setelah admin mengonfirmasi).
         // Kode yang sama dikirim lagi aman: database mengabaikan kode yang sudah tercatat.
-        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', `${nama()}\n${addr()}`, payment);
+        window.tkOrder.send(orderCode, orderable.map((r) => ({ v: r.id, q: r.q })), 'keranjang', `${nama()}\n${addr()}`, payment, promo ? promo.code : undefined);
         sentSig = JSON.stringify(orderable.map((r) => [r.id, r.q]));
         $('ordCode').textContent = orderCode;
         $('ordDone').hidden = false;
       });
-      on($('ordClear'), 'click', () => { sentSig = null; orderCode = window.tkOrder.code(); notices = []; cart.clear(); window.scrollTo({ top: 0 }); });
+      on($('ordClear'), 'click', () => { promoClear(); sentSig = null; orderCode = window.tkOrder.code(); notices = []; cart.clear(); window.scrollTo({ top: 0 }); });
 
       // Bar bawah di HP: total + tombol pesan selalu terlihat. Disembunyikan saat ringkasan aslinya tampak di layar.
       on($('mbarBtn'), 'click', () => {
@@ -392,6 +473,19 @@ Astro.response.headers.set('Cache-Control', 'public, max-age=10, s-maxage=120');
   .cart .sum-title { display: none; font-size: 1.05rem; margin: 0; }
   .cart .sum-row { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: .92rem; }
   .cart .sum-row strong { font-family: var(--font-head); font-size: 1.2rem; }
+  .cart .sum-sub { color: var(--muted); }
+  .cart .sum-disc { color: var(--wa); font-weight: 600; }
+  .cart .fs-hint { margin: 0; padding: 8px 12px; border-radius: 10px; background: #eef6f0; color: var(--wa); font-size: .84rem; font-weight: 500; }
+  .cart .promo { display: grid; gap: 6px; }
+  .cart .promo label { font-weight: 600; font-size: .88rem; }
+  .cart .promo-row { display: flex; gap: 8px; }
+  .cart .promo-row input { flex: 1; min-width: 0; min-height: var(--ctl-h); padding: 0 12px; border: 1px solid var(--line); border-radius: 12px; background: #fff; color: var(--ink); font: 600 16px/1.4 var(--font-body); text-transform: uppercase; letter-spacing: .04em; }
+  .cart .promo-row input::placeholder { text-transform: none; letter-spacing: 0; font-weight: 400; }
+  .cart .promo-row input:focus { outline: none; border-color: var(--indigo); box-shadow: 0 0 0 3px color-mix(in srgb, var(--indigo) 15%, transparent); }
+  .cart .promo-row input[readonly] { background: #f3f5f2; }
+  .cart .promo-row .btn { flex: none; min-height: var(--ctl-h); padding: 0 16px; }
+  .cart .promo-msg { margin: 0; min-height: 1.1em; font-size: .8rem; color: var(--wa); }
+  .cart .promo-msg.bad { color: #a3361f; }
   .cart .summary .btn[aria-disabled="true"] { opacity: 1; background: var(--muted); pointer-events: none; }
   .cart .addr { display: grid; gap: 6px; }
   .cart .addr label { font-weight: 600; font-size: .88rem; }
